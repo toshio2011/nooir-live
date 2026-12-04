@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nooir Live — listening demo</title>
+<style>
+:root{color-scheme:light dark;font:100%/1.6 system-ui,sans-serif}body{max-width:42rem;margin:auto;padding:1rem}
+fieldset{margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:.5rem;min-width:0}
+button,select,input{font:inherit;min-height:44px;max-width:100%}button{padding:.45rem .8rem;margin:.2rem}label{display:block;margin-top:.6rem}
+:focus-visible{outline:3px solid #d17a24;outline-offset:3px}
+</style>
+<script type="importmap">{"imports":{"dexie":"./node_modules/dexie/dist/dexie.mjs"}}</script></head>
+<body><a href="#main">Skip to main content</a><main id="main">
+<h1>Nooir Live listening demo</h1>
+<p>Simulated comments, gifts and follows only. Data stays in this browser. Speech requires a local device voice, a secure context and an explicit start. No microphone or LIVE connection.</p>
+<p id="counts">Opening storage…</p><p id="status" role="status">Checking capabilities…</p>
+<fieldset><legend>Simulate audience interactions</legend>
+<button id="add" disabled>Add six sample interactions</button>
+<button id="refresh" disabled>Refresh queue counts</button>
+</fieldset>
+<fieldset><legend>Listening controls</legend>
+<label for="voice">Local voice</label><select id="voice"><option value="">Automatic language match</option></select>
+<label for="rate">Speech speed</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1">
+<label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
+<button id="start" disabled>Start or resume listening</button><button id="pause" disabled>Pause listening</button>
+</fieldset>
+<p>Only one tab can play this queue at a time. Start recovers unfinished claims after an interruption; an interrupted announcement may repeat. If new items arrive after playback stops, press start again. A speech completion callback does not prove the sound was audible.</p>
+<script type="module" src="./integrated.mjs"></script></main></body></html>
