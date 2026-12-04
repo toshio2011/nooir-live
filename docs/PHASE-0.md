@@ -77,3 +77,6 @@ See [VOICE_FEASIBILITY.md](VOICE_FEASIBILITY.md) for pinned Yati v0.5 and Michae
 
 ## Yati adapter contract
 Pinned Yati frontend source inspected. LICENSE and NOTICE disagree on code/weights licensing; pinned Michael source inaccessible during this review. See VOICE_FEASIBILITY.md. Added original injected-module local adapter and three synthetic tests (41 suite cases, new CI pending). No model/runtime downloaded or executed; no redistribution or public hosting. Resolve license scope and asset/runtime checks before real inference.
+
+## Mobile-test preparation
+Added pitch and opt-in adaptive speed to the integrated demo using indexed backlog counts (not stale UI state). Local device-report generator captures capability flags, available local voice language tags, counts, user-reported audibility, bounded lifecycle/callback events and allowlisted error categories. No raw interaction text, account information or remote telemetry; report is user-reviewed and manually copied; log resets on reload. Added one Chromium regression for adaptive cap/return to baseline and report contents; full suite now 42 authored tests, new execution pending. [MOBILE_TEST_CHECKLIST.md](MOBILE_TEST_CHECKLIST.md) defines 12 hands-on cases and explicit HTTPS hosting gate. No public preview or real-device test performed. Yati adapter CI still unconfirmed at beginning of pass.
