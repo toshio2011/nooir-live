@@ -236,3 +236,30 @@ test('Chromium: 10000 durable events retain identity, order and recovery across 
  },first);
  assert.deepEqual(last,{pending:0,speaking:0,announced:10000,total:10000});
 });
+
+test('Chromium: integrated adaptive rate and privacy-limited device report',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+demoPath);
+ await expected(page,'#status',/Ready/);
+ await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await expected(page,'#counts',/Pending: 6; Speaking: 0/);
+ await page.getByRole('checkbox',{name:'Adaptive speed (optional)'}).check();
+ await page.locator('#pitch').fill('1.3');
+ await page.locator('#maxRate').fill('1.2');
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ const first=await page.evaluate(()=>({rate:window.__testSpeech[0].rate,pitch:window.__testSpeech[0].pitch}));
+ assert.deepEqual(first,{rate:1.2,pitch:1.3});
+ await page.evaluate(()=>window.__testSpeech[0].onend());await waitSpeech(page,2);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[1].rate),1);
+ await page.getByRole('button',{name:'Pause listening'}).click();
+ await expected(page,'#counts',/Pending: 5; Speaking: 0; Completed: 1; Total: 6/);
+ await page.getByLabel('Was speech audible?').selectOption('not-tested');
+ await page.getByRole('button',{name:'Generate test report'}).click();
+ const raw=await page.locator('#reportText').inputValue(),report=JSON.parse(raw);
+ assert.equal(report.heard,'not-tested');assert.equal(report.counts.announced,1);
+ assert.deepEqual(report.localVoiceLanguages,['en-US','ms-MY']);
+ assert.ok(report.events.some(e=>e.kind==='speech-completed-callback'));
+ assert.ok(report.events.some(e=>e.kind==='speech-aborted'));
+ assert.ok(!raw.includes('Aina says hello'));assert.ok(!raw.includes('Mira'));
+});
