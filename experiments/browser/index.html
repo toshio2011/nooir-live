@@ -23,6 +23,9 @@ button{margin:.25rem .25rem .25rem 0;padding:.4rem .8rem}
 <fieldset><legend>Speech controls</legend>
 <label for="voice">Voice (local voices only)</label><select id="voice"><option value="">Automatic device voice</option></select>
 <label for="rate">Speech rate</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1" aria-describedby="rateValue"><output id="rateValue" for="rate">1.0×</output>
+<label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".5" max="2" step=".1" value="1">
+<label><input id="adaptive" type="checkbox"> Adaptive speed (optional)</label>
+<label for="maxRate">Maximum adaptive speed</label><input id="maxRate" type="range" min="1" max="2.5" step=".1" value="1.8">
 <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
 <button id="english">Add English sample</button><button id="malay">Add Malay sample</button><button id="burst">Add six simulated interactions</button>
 <button id="start">Start or resume speech</button><button id="pause">Pause speech</button><button id="repeat">Replay last completed announcement</button>
@@ -44,17 +47,18 @@ function status(message){el("status").textContent=message;record(message);render
 function voices(){return synth?synth.getVoices().filter(v=>v.localService):[];}
 function loadVoices(){const select=el("voice"),old=select.value;select.replaceChildren(new Option("Automatic local voice",""));for(const v of voices()){select.add(new Option(v.name+" ("+v.lang+")",v.voiceURI));}if(Array.from(select.options).some(o=>o.value===old))select.value=old;}
 function add(text,lang){queue.push({id:++serial,text,lang});render();}
+function effectiveRate(){const base=Number(el("rate").value);if(!el("adaptive").checked)return base;const factor=queue.length<=5?1:queue.length<=15?1.25:queue.length<=30?1.5:1.8;return Math.min(Math.max(base,Number(el("maxRate").value)),base*factor);}
 function pump(){
  if(!running||current||!queue.length||!synth)return;
  const item=queue[0], available=voices(), selected=el("voice").value;
  const voice=available.find(v=>v.voiceURI===selected)||available.find(v=>v.lang.toLowerCase().startsWith(item.lang.split("-")[0]))||available.find(v=>v.default)||available[0];
  if(!voice){running=false;status("No reported local voice available. Queue retained; try installing a device voice.");return;}
- const token=++generation,u=new SpeechSynthesisUtterance(item.text);current=u;u.voice=voice;u.lang=voice.lang;u.rate=Number(el("rate").value);u.volume=Number(el("volume").value);
- u.onstart=()=>{if(token===generation)record("Speech started #"+item.id+" ("+voice.lang+")");};
- u.onend=()=>{if(token!==generation)return;current=null;queue.shift();done++;last=item;record("Speech completed callback #"+item.id);render();if(queue.length)pump();else status("Queue complete.");};
- u.onerror=e=>{if(token!==generation)return;current=null;running=false;status("Speech error: "+e.error+". Item retained; press resume to retry.");};
- record("Speech requested #"+item.id);
- try{synth.speak(u);}catch(e){current=null;running=false;status("Speech failed. Item retained.");}
+ const token=++generation,u=new SpeechSynthesisUtterance(item.text);current=u;u.voice=voice;u.lang=voice.lang;u.rate=effectiveRate();u.pitch=Number(el("pitch").value);u.volume=Number(el("volume").value);
+ u.onstart=()=>{if(token===generation&&current===u)record("Speech started #"+item.id+" ("+voice.lang+")");};
+ u.onend=()=>{if(token!==generation||current!==u)return;++generation;current=null;queue.shift();done++;last=item;record("Speech completed callback #"+item.id);render();if(queue.length)pump();else status("Queue complete.");};
+ u.onerror=e=>{if(token!==generation||current!==u)return;++generation;current=null;running=false;status("Speech error: "+e.error+". Item retained; press resume to retry.");};
+ record("Speech requested #"+item.id+" at "+u.rate.toFixed(2)+"x");
+ try{synth.speak(u);}catch(e){if(token!==generation||current!==u)return;++generation;current=null;running=false;status("Speech failed. Item retained.");}
 }
 el("english").onclick=()=>{add("Aina says, what are you reading today?","en-US");pump();};
 el("malay").onclick=()=>{add("Terima kasih Mira kerana menghantar lima bunga ros.","ms-MY");pump();};
