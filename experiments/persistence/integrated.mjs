@@ -6,7 +6,25 @@ const lockName='nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
+const diagnosticLog=[];
+let latestCounts=null,lastSpeechError=null;
+function record(kind,detail=''){
+ diagnosticLog.push({at:new Date().toISOString(),kind,detail});
+ if(diagnosticLog.length>80)diagnosticLog.shift();
+}
 const status=text=>{$('status').textContent=text;};
+document.addEventListener('visibilitychange',()=>record('visibility',document.visibilityState));
+for(const kind of ['pageshow','pagehide','online','offline'])window.addEventListener(kind,()=>record(kind));
+record('opened',document.visibilityState);
+$('report').onclick=()=>{
+ const languages=[...new Set(localVoices().map(v=>v.lang))].sort();
+ $('reportText').value=JSON.stringify({schema:1,secure:window.isSecureContext,standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,speech:!!synth,localVoiceLanguages:languages,webLocks:!!locks,indexedDB:!!window.indexedDB,serviceWorker:'serviceWorker' in navigator,online:navigator.onLine,counts:latestCounts,heard:$('heard').value,lastSpeechError,events:diagnosticLog},null,2);
+ $('copyReport').disabled=false;$('reportStatus').textContent='Report generated. Review before sharing.';
+};
+$('copyReport').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('reportText').value);$('reportStatus').textContent='Report copied.';}
+ catch{$('reportText').focus();$('reportText').select();$('reportStatus').textContent='Clipboard unavailable. Copy the selected report manually.';}
+};
 const localVoices=()=>synth?synth.getVoices().filter(v=>v.localService):[];
 function loadVoices(){
  const select=$('voice'),old=select.value;
@@ -24,30 +42,36 @@ async function refresh(){
  const version=++refreshVersion;
  try{
   const c=await ledger.counts(session);
-  if(version===refreshVersion)$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;
+  if(version===refreshVersion){latestCounts=c;$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;}
  }catch(e){if(version===refreshVersion)$('counts').textContent='Unable to read queue counts: '+(e.name||'Error');}
 }
 function speak(row,{signal}){
  return new Promise((resolve,reject)=>{
   const voices=localVoices(),selected=$('voice').value;
   const voice=voices.find(v=>v.voiceURI===selected)||voices.find(v=>v.lang.toLowerCase().startsWith(row.lang.split('-')[0]));
-  if(!voice){reject(new Error('No local voice matches '+row.lang));status('No matching local voice for '+row.lang+'. Choose a local voice and retry.');return;}
+  if(!voice){lastSpeechError='missing-local-language';record('speech-error',lastSpeechError);reject(new Error('No local voice matches '+row.lang));status('No matching local voice for '+row.lang+'. Choose a local voice and retry.');return;}
   if(signal.aborted){reject(new Error('Paused'));return;}
   const u=new SpeechSynthesisUtterance(row.text);
-  u.voice=voice;u.lang=voice.lang;u.rate=Number($('rate').value);u.volume=Number($('volume').value);
+  u.voice=voice;u.lang=voice.lang;
+  const base=Number($('rate').value),n=(latestCounts?.pending||0)+1;
+  const factor=n<=5?1:n<=15?1.25:n<=30?1.5:1.8;
+  u.rate=$('adaptive').checked?Math.min(Math.max(base,Number($('maxRate').value)),base*factor):base;
+  u.pitch=Number($('pitch').value);u.volume=Number($('volume').value);
+  record('speech-requested',row.lang);
   let settled=false,timer;
   function finish(error,cancel=false){
    if(settled)return;settled=true;clearTimeout(timer);signal.removeEventListener('abort',abort);
-   u.onend=null;u.onerror=null;
+   u.onend=null;u.onerror=null;u.onstart=null;
    if(cancel){try{synth.cancel();}catch{}}
    if(error)reject(error);else resolve();
   }
-  const abort=()=>finish(new Error('Paused'),true);
-  u.onend=()=>finish();u.onerror=e=>finish(new Error(e.error||'Speech error'),true);
+  const abort=()=>{record('speech-aborted');finish(new Error('Paused'),true);};
+  u.onstart=()=>record('speech-started',row.lang);
+  u.onend=()=>{record('speech-completed-callback',row.lang);lastSpeechError=null;finish();};u.onerror=e=>{lastSpeechError=String(e.error||'speech-error').slice(0,80);record('speech-error',lastSpeechError);finish(new Error('Speech error'),true);};
   signal.addEventListener('abort',abort,{once:true});
-  timer=setTimeout(()=>finish(new Error('Speech callback timed out'),true),60000);
+  timer=setTimeout(()=>{lastSpeechError='timeout';record('speech-error',lastSpeechError);finish(new Error('Speech callback timed out'),true);},60000);
   void refresh();
-  try{synth.speak(u);}catch(e){finish(e,true);}
+  try{synth.speak(u);}catch(e){lastSpeechError='speak-threw';record('speech-error',lastSpeechError);finish(e,true);}
  });
 }
 const player=createPlayback({ledger,session,speak,onStatus:()=>{void refresh();}});
