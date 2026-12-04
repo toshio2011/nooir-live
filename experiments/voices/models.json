@@ -7,7 +7,8 @@
     "frontend": "js/suaradee.js",
     "license": "CC-BY-4.0",
     "lexiconLicense": "CC-BY-SA-4.0",
-    "approxModelMB": 8.47
+    "approxModelMB": 8.47,
+    "licenseStatus": "CC-BY-4.0 LICENSE and metadata; NOTICE still says Apache-2.0; scope clarification pending"
   },
   {
     "id": "michael",
@@ -17,6 +18,7 @@
     "frontend": "js/kecil-tts.js",
     "license": "CC-BY-4.0",
     "lexiconLicense": "CC-BY-SA-4.0",
-    "approxModelMB": 8.46
+    "approxModelMB": 8.46,
+    "licenseStatus": "Prior model-card report only; pinned source could not be reopened in current audit"
   }
 ]
