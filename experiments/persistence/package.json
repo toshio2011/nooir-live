@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test ledger.test.mjs"
+    "test": "node --test ledger.test.mjs playback.test.mjs"
   },
   "dependencies": {
     "dexie": "4.4.7"
