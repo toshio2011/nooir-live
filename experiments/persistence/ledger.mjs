@@ -1,0 +1,60 @@
+import Dexie from 'dexie';
+
+// Phase 0 proof of concept. One playback owner per session; no connector or UI.
+// The database retains acknowledged rows so deduplication survives reopening.
+export function createLedger(name) {
+  const db = new Dexie(name);
+  db.version(1).stores({events:'++seq,&[sessionId+eventId],[sessionId+state+seq],sessionId'});
+  const events = db.table('events');
+  const validate = input => {
+    if (!input || typeof input.sessionId !== 'string' || !input.sessionId ||
+        typeof input.eventId !== 'string' || !input.eventId ||
+        typeof input.text !== 'string' || !input.text) throw new TypeError('Missing event identity or text');
+    return {sessionId:input.sessionId,eventId:input.eventId,text:input.text,state:'pending',attempt:0};
+  };
+  async function receive(input) {
+    const row=validate(input);
+    return db.transaction('rw',events,async()=>{
+      const found=await events.where('[sessionId+eventId]').equals([row.sessionId,row.eventId]).first();
+      if(found) return {seq:found.seq,duplicate:true};
+      return {seq:await events.add(row),duplicate:false};
+    });
+  }
+  function byState(session,state) {
+    return events.where('[sessionId+state+seq]').between([session,state,Dexie.minKey],[session,state,Dexie.maxKey],true,true);
+  }
+  async function claimNext(session) {
+    return db.transaction('rw',events,async()=>{
+      // Do not start a second announcement until the active one is resolved.
+      if(await byState(session,'speaking').first()) return null;
+      const row=await byState(session,'pending').first();
+      if(!row)return null;
+      const attempt=row.attempt+1;
+      await events.update(row.seq,{state:'speaking',attempt});
+      return {...row,state:'speaking',attempt};
+    });
+  }
+  async function settle(session,seq,attempt,result) {
+    if(!['announced','pending'].includes(result))throw new TypeError('Invalid outcome');
+    return db.transaction('rw',events,async()=>{
+      const row=await events.get(seq);
+      if(!row||row.sessionId!==session||row.state!=='speaking'||row.attempt!==attempt)return false;
+      await events.update(seq,{state:result});
+      return true;
+    });
+  }
+  // Invoke only when exclusive ownership is established after an interruption.
+  // Interrupted speech may be repeated: a callback is not proof of audible sound.
+  async function recover(session) {
+    return db.transaction('rw',events,()=>byState(session,'speaking').modify({state:'pending'}));
+  }
+  async function counts(session) {
+    return db.transaction('r',events,async()=>{
+      const rows=await events.where('sessionId').equals(session).toArray();
+      const out={pending:0,speaking:0,announced:0,total:rows.length};
+      for(const row of rows)out[row.state]++;
+      return out;
+    });
+  }
+  return {db,receive,claimNext,settle,recover,counts};
+}
