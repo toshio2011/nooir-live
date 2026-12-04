@@ -1,0 +1,22 @@
+[
+  {
+    "id": "yati",
+    "repository": "Suarify/kecil-tts-yati-v0.5.0",
+    "revision": "cdd7bee793d337ed9e3859545de5ddb794ca8578",
+    "modelFile": "onnx/model_quantized.onnx",
+    "frontend": "js/suaradee.js",
+    "license": "CC-BY-4.0",
+    "lexiconLicense": "CC-BY-SA-4.0",
+    "approxModelMB": 8.47
+  },
+  {
+    "id": "michael",
+    "repository": "Suarify/kecil-tts-michael-v0.3.1",
+    "revision": "87f55bb9086cbaf6f7f88d26d388cd07e112b9bc",
+    "modelFile": "onnx/model_quantized.onnx",
+    "frontend": "js/kecil-tts.js",
+    "license": "CC-BY-4.0",
+    "lexiconLicense": "CC-BY-SA-4.0",
+    "approxModelMB": 8.46
+  }
+]
