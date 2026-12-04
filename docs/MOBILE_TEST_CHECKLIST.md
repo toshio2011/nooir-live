@@ -1,0 +1,27 @@
+# Phase 0 — phone acceptance checklist
+
+Use the tested static PWA artifact from the successful GitHub Actions run matching the source revision under test. Extract it and serve only the built directory via an approved HTTPS origin (or localhost for desktop). Opening index.html directly as a file or using a phone's ordinary LAN HTTP address is not a valid secure-context test. No public hosting is configured or authorized by this checklist. Do not add account credentials, real audience data or external scripts.
+
+## Setup
+Record device, OS version, browser/version, tab or home-screen app, test revision, available local voice languages, screen reader on/off and audio route. Use the built-in report generator; check for sensitive information before sharing. Reports are bounded to the latest 80 lifecycle/speech events in the current page lifetime and reset on reload; the queue persists separately. Generate/copy reports before refreshing. No telemetry or upload. Actual audible outcome is manual, not inferred from callbacks.
+
+## Test cases
+| ID | Task | Acceptance |
+|---|---|---|
+| M01 | Open on iPhone Safari / Android Chrome | Secure context, storage opens, Web Locks and local voice capabilities shown; unsupported features explicitly reported |
+| M02 | Add six samples, start | Hear each in sequence (English and Malay where local voice available); if language missing, stop and retain event |
+| M03 | Pause during speech, restart | Same unfinished event retried; no silent loss |
+| M04 | Reload during speech, restart | Pending/claimed totals retained, unfinished event recovered |
+| M05 | Adaptive rate and pitch | Off by default; opt-in rate rises with backlog within configured limits and returns to baseline |
+| M06 | Open second tab, attempt start | Refuses while first tab holds lock; resumes after first pauses |
+| M07 | Add to Home Screen and reopen | Record whether standalone and separate storage partition; do not assume Safari tab and app share database |
+| M08 | Wait for cache ready, reopen, turn off network, reload | Shell loads, samples persist; actual local speech availability recorded |
+| M09 | Switch apps, then lock for 30s/2m/5m | Record audible speech, callback state, queue changes and recovery; do not promise background operation |
+| M10 | Connect Bluetooth speaker/earphones | Record audio routing and interruptions |
+| M11 | VoiceOver/TalkBack, no sighted help | Navigate, add, select voice, start, pause, read counts, generate and copy report independently; note focus and announcement overlap |
+| M12 | Large text/zoom and keyboard | No clipped controls, usable focus, no pointer-only actions |
+
+Run M01–M12 on both iOS and Android, tab and standalone where supported. Report Pass/Fail/Unsupported/Not tested for each and include actual vs expected. Any speech callback without audible output is a failure of the audible test. No same-phone TikTok LIVE testing until authorized integration route and microphone coexistence plan are established.
+
+## Hosting decision still needed
+For phone testing, use an approved HTTPS static preview. GitHub Pages can be evaluated for a deliberately public simulator; private testing needs a suitable authenticated HTTPS host or local trusted setup. Do not publish from a draft branch or create paid resources without approval. Existing downloadable CI artifacts are not hosted web apps.
