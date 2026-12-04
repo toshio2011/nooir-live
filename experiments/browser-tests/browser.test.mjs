@@ -14,6 +14,9 @@ const files=new Map([
  ['/experiments/browser/icon.svg','experiments/browser/icon.svg'],
  ['/experiments/browser/sw.js','experiments/browser/sw.js'],
  ['/experiments/persistence/browser.html','experiments/persistence/browser.html'],
+ ['/experiments/persistence/integrated.html','experiments/persistence/integrated.html'],
+ ['/experiments/persistence/integrated.mjs','experiments/persistence/integrated.mjs'],
+ ['/experiments/persistence/playback.mjs','experiments/persistence/playback.mjs'],
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
@@ -77,14 +80,79 @@ for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
   await expected(page,'#counts',/Pending: 0; Claimed: 0; Completed: 1; Total: 1/);
  });
 }
-test('Chromium: automated accessibility checks on both experiment pages',async t=>{
+test('Chromium: automated accessibility checks on all three experiment pages',async t=>{
  const browser=await chromium.launch();t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:375,height:667}});
- for(const path of ['/experiments/browser/','/experiments/persistence/browser.html']){
+ for(const path of ['/experiments/browser/','/experiments/persistence/browser.html','/experiments/persistence/integrated.html']){
   await page.goto(origin+path);
-  if(path.includes('persistence'))await expected(page,'#message',/Ready/);
+  if(path.endsWith('/browser.html'))await expected(page,'#message',/Ready/);
+  if(path.endsWith('/integrated.html'))await expected(page,'#status',/Ready/);
   await page.addScriptTag({path:require.resolve('axe-core')});
   const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
   assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],path);
  }
+});
+
+async function mockVoices(context){
+ await context.addInitScript(()=>{
+  const voices=[{name:'English test',lang:'en-US',voiceURI:'en',localService:true,default:true},{name:'Malay test',lang:'ms-MY',voiceURI:'ms',localService:true}];
+  const spoken=[];
+  Object.defineProperty(window,'__testSpeech',{value:spoken});
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>voices,addEventListener(){},speak(u){spoken.push(u);},cancel(){}}});
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class{constructor(text){this.text=text;}}});
+ });
+}
+async function waitSpeech(page,n){
+ await page.waitForFunction(n=>window.__testSpeech.length===n,n);
+}
+const demoPath='/experiments/persistence/integrated.html';
+for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
+ test(name+': integrated ledger and speech survive reload without silent acknowledgment',async t=>{
+  const browser=await engine.launch();t.after(()=>browser.close());
+  const context=await browser.newContext();await mockVoices(context);
+  const page=await context.newPage();
+  await page.goto(origin+demoPath);
+  await expected(page,'#status',/Ready/);
+  await page.getByRole('button',{name:'Add six sample interactions'}).click();
+  await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
+  await page.getByRole('button',{name:'Start or resume listening'}).click();
+  await waitSpeech(page,1);
+  const firstText=await page.evaluate(()=>window.__testSpeech[0].text);
+  await page.reload();
+  await expected(page,'#counts',/Pending: 5; Speaking: 1; Completed: 0; Total: 6/);
+  await page.getByRole('button',{name:'Start or resume listening'}).click();
+  await waitSpeech(page,1);
+  assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),firstText);
+  for(let i=1;i<=6;i++){
+   await waitSpeech(page,i);
+   await page.evaluate(()=>window.__testSpeech.at(-1).onend());
+  }
+  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 6; Total: 6/);
+  await expected(page,'#status',/Queue drained/);
+  const spoken=await page.evaluate(()=>window.__testSpeech.map(u=>({text:u.text,lang:u.lang})));
+  assert.equal(spoken[1].lang,'ms-MY');assert.equal(spoken[0].text,spoken[4].text);
+  await page.reload();
+  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 6; Total: 6/);
+ });
+}
+test('Chromium: competing tab cannot recover or speak an owned queue; pause releases lock',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const a=await context.newPage(),b=await context.newPage();
+ await a.goto(origin+demoPath);await b.goto(origin+demoPath);
+ await expected(a,'#status',/Ready/);await expected(b,'#status',/Ready/);
+ await a.getByRole('button',{name:'Add six sample interactions'}).click();
+ await expected(a,'#counts',/Pending: 6/);
+ await a.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(a,1);
+ await b.getByRole('button',{name:'Start or resume listening'}).click();
+ await expected(b,'#status',/Another tab is listening/);
+ assert.equal(await b.evaluate(()=>window.__testSpeech.length),0);
+ await expected(b,'#counts',/Pending: 5; Speaking: 1; Completed: 0; Total: 6/);
+ await a.getByRole('button',{name:'Pause listening'}).click();
+ await expected(a,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
+ await a.waitForFunction(()=>!document.querySelector('#start').disabled);
+ await b.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(b,1);
+ assert.equal(await b.evaluate(()=>window.__testSpeech[0].text),await a.evaluate(()=>window.__testSpeech[0].text));
+ await b.getByRole('button',{name:'Pause listening'}).click();
+ await expected(b,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
 });
