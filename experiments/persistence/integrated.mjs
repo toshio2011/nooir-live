@@ -31,9 +31,12 @@ function loadVoices(){
  select.replaceChildren(new Option('Automatic language match',''));
  for(const v of localVoices())select.add(new Option(v.name+' ('+v.lang+')',v.voiceURI));
  if(Array.from(select.options).some(o=>o.value===old))select.value=old;
+ const available=localVoices();
+ const has=lang=>available.some(v=>v.lang.toLowerCase().split('-')[0]===lang);
+ $('voiceCapabilities').textContent='Reported local voices: '+available.length+'; English: '+(has('en')?'available':'not reported')+'; Malay: '+(has('ms')?'available':'not reported')+'. An explicit local voice can be selected as a fallback.';
 }
 function controls(){
- $('add').disabled=!ready||adding;
+ for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding;
  $('refresh').disabled=!ready;
  $('start').disabled=!ready||!locks||!synth||!!run||adding;
  $('pause').disabled=!run||run.paused;
@@ -77,16 +80,19 @@ async function speak(row,{signal}){
  });
 }
 const player=createPlayback({ledger,session,speak,onStatus:()=>{void refresh();}});
-$('add').onclick=async()=>{
+async function addSamples(samples){
  if(adding||!ready)return;adding=true;controls();let stored=0;
  try{
-  for(const [text,lang] of [['Aina says hello.','en-US'],['Mira menghantar lima bunga ros.','ms-MY'],['Farah started following.','en-US'],['Amir bertanya, buku apa itu?','ms-MY'],['Aina says hello.','en-US'],['Thank you for following, Lee.','en-US']]){
+  for(const [text,lang] of samples){
    await ledger.receive({sessionId:session,eventId:crypto.randomUUID(),text,lang});stored++;
   }
   status(stored+' sample interactions stored.');
  }catch(e){status('Storage failed after '+stored+' saved samples. Remaining samples were not saved. '+(e.name||'Error'));}
  finally{adding=false;controls();await refresh();}
-};
+}
+$('add').onclick=()=>addSamples([['Aina says hello.','en-US'],['Mira menghantar lima bunga ros.','ms-MY'],['Farah started following.','en-US'],['Amir bertanya, buku apa itu?','ms-MY'],['Aina says hello.','en-US'],['Thank you for following, Lee.','en-US']]);
+$('addEnglish').onclick=()=>addSamples([['Hello, thank you for joining.','en-US']]);
+$('addMalay').onclick=()=>addSamples([['Selamat datang, terima kasih sebab singgah.','ms-MY']]);
 $('refresh').onclick=()=>{void refresh();};
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth)return;
@@ -106,7 +112,7 @@ $('start').onclick=async()=>{
  finally{if(run===token)run=null;controls();await refresh();}
 };
 $('pause').onclick=()=>{if(!run)return;run.paused=true;controls();void player.pause();};
-if(synth){loadVoices();synth.addEventListener('voiceschanged',loadVoices);}
+loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
  await ledger.db.open();ready=true;await refresh();controls();
  status(!locks?'Web Locks unavailable; playback disabled to prevent concurrent speech.':!synth?'Speech synthesis unavailable. Samples can still be stored.':'Ready. Add samples, then start listening.');
