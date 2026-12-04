@@ -25,3 +25,7 @@ Run M01–M12 on both iOS and Android, tab and standalone where supported. Repor
 
 ## Hosting decision still needed
 For phone testing, use an approved HTTPS static preview. GitHub Pages can be evaluated for a deliberately public simulator; private testing needs a suitable authenticated HTTPS host or local trusted setup. Do not publish from a draft branch or create paid resources without approval. Existing downloadable CI artifacts are not hosted web apps.
+
+## Verified starting package
+- Source `1f20754d2819a254c1da7382129f6ec14742ee08`, [42-test CI](https://github.com/toshio2011/nooir-live/actions/runs/47335075299), [static artifact 15839962915](https://github.com/toshio2011/nooir-live/actions/runs/47335075299/artifacts/15839962915). Compressed size 66250 bytes; digest `sha256:1dbbed1de53e415c52bfda48ced831410d66a87f0f74d92ec79c00e815e2ea3a`; expires 2026-12-11 12:33 UTC. Use the latest successful candidate, not an untested commit. Desktop smoke: extract ZIP to an empty folder, run `python3 -m http.server 8000 --bind 127.0.0.1` in that folder, open `http://localhost:8000/`. A phone cannot reach a desktop's localhost; a trusted HTTPS preview is needed. No phone-accessible URL yet.
+- New language-specific sample buttons and explicit English/Malay local voice availability indicators are under test. If Malay is not reported, test English alone in a fresh browser context; a Malay item deliberately remains pending unless the user chooses a different local voice. No remote voice automatically selected.
