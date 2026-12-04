@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/browser-feasibility.test.mjs
+      - run: node --test tests/browser-feasibility.test.mjs experiments/voices/benchmark.test.mjs
   persistence-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
