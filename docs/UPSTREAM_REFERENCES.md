@@ -53,3 +53,17 @@ All below are research candidates (U for this pass unless otherwise noted); veri
 
 ## License gate
 No Nooir Live license chosen. MIT/Apache generally permissive with notices and conditions; GPL/AGPL require careful combined-work/distribution and network-use review respectively; modified licenses require full text review; CC BY requires appropriate attribution and indication of changes. Check third-party voice datasets, speaker rights, weights, code and runtime independently. Record exact commit/model revision, release date, maintenance activity, SBOM, security advisories, license text, attribution, dependency obligations and permitted commercial use before approval. No copy or dependency installation in this pass.
+
+## Reuse-first implementation shortlist (2026-12-04)
+Repository metadata verified through GitHub on this date; all six projects unarchived. SPDX labels are metadata, not a complete pinned license/dependency audit.
+
+| Candidate | Metadata license | Last push UTC | Proposed use |
+|---|---|---|---|
+| Dexie.js | Apache-2.0 | 2026-11-28 | Prefer for IndexedDB transactions and migrations instead of writing a database wrapper from scratch |
+| vite-plugin-pwa | MIT | 2026-12-01 | Prefer for production PWA manifest, service-worker generation and update flow; verify no forced reload during live speech |
+| Playwright | Apache-2.0 | 2026-12-04 | Prefer browser regression automation across Chromium, Firefox, WebKit; not a substitute for iOS hardware |
+| axe-core | MPL-2.0 | 2026-12-03 | Prefer automated accessibility checks; preserve notices and review file-level license obligations |
+| HeadTTS | MIT | 2026-12-02 | Local neural TTS experiment, conditional on separate voice/model and dependency licenses |
+| Transformers.js | Apache-2.0 | 2026-12-03 | Shared browser model runtime candidate for speech/recognition; test device footprint and supported model architectures |
+
+Selection policy: reuse mature maintained libraries where they meet requirements; prefer upstream fixes over private forks when practical. Pin releases and lockfiles, review exact LICENSE/NOTICE and transitive dependencies before integrating. Don't reproduce whole competitor applications or copy proprietary code/assets. Preserve Nooir-specific event ledger, fair speech scheduling, normalized adapters, accessible flows and explicit failure handling. System TTS remains the zero-download baseline. No package installed in this pass.
