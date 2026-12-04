@@ -27,3 +27,6 @@ Manual steps: open page, inspect capabilities, add six interactions, start speec
 | Microphone coexistence | Pending |
 
 No phase completion until explicit results and limitations are reviewed. If one-phone web operation is infeasible, keep the accessible separate-device workflow and report limitations instead of promising native parity.
+
+## Expanded research pass
+See [upstream inventory](UPSTREAM_REFERENCES.md), [feasibility matrix/ADRs/risks/POCs](FEASIBILITY_MATRIX.md) and [revised roadmap](ROADMAP.md). First-pass documentation findings only. TikLive and Tokio are additional connector candidates; Kecil-TTS Yati and Michael are priority Malay voice benchmarks. No dependencies added, runtime tests executed or hardware results obtained in this pass. Detailed pinned-source maintenance, licensing, model size and terms audits remain open. Existing browser experiment unchanged.
