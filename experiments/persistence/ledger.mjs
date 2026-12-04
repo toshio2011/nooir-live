@@ -50,10 +50,12 @@ export function createLedger(name) {
   }
   async function counts(session) {
     return db.transaction('r',events,async()=>{
-      const rows=await events.where('sessionId').equals(session).toArray();
-      const out={pending:0,speaking:0,announced:0,total:rows.length};
-      for(const row of rows)out[row.state]++;
-      return out;
+      // Indexed counts avoid loading thousands of completed texts on each UI refresh.
+      const pending=await byState(session,'pending').count();
+      const speaking=await byState(session,'speaking').count();
+      const announced=await byState(session,'announced').count();
+      const total=await events.where('sessionId').equals(session).count();
+      return {pending,speaking,announced,total};
     });
   }
   return {db,receive,claimNext,settle,recover,counts};
