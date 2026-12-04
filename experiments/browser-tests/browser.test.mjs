@@ -263,3 +263,33 @@ test('Chromium: integrated adaptive rate and privacy-limited device report',asyn
  assert.ok(report.events.some(e=>e.kind==='speech-aborted'));
  assert.ok(!raw.includes('Aina says hello'));assert.ok(!raw.includes('Mira'));
 });
+
+test('Chromium: missing Malay local voice retains interaction and permits explicit fallback',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();
+ await context.addInitScript(()=>{
+  const voices=[{name:'English local',lang:'en-US',voiceURI:'en',localService:true},{name:'Malay remote',lang:'ms-MY',voiceURI:'remote',localService:false}];
+  const spoken=[];
+  Object.defineProperty(window,'__testSpeech',{value:spoken});
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>voices,addEventListener(){},speak(u){spoken.push(u);},cancel(){}}});
+  Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:class{constructor(text){this.text=text;}}});
+ });
+ const page=await context.newPage();await page.goto(origin+demoPath);
+ await expected(page,'#status',/Ready/);
+ await expected(page,'#voiceCapabilities',/English: available; Malay: not reported/);
+ assert.equal(await page.locator('#voice option[value="remote"]').count(),0);
+ await page.getByRole('button',{name:'Add English sample'}).click();
+ await expected(page,'#counts',/Pending: 1; Speaking: 0/);
+ await page.getByRole('button',{name:'Add Malay sample'}).click();
+ await expected(page,'#counts',/Pending: 2; Speaking: 0/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ await page.evaluate(()=>window.__testSpeech[0].onend());
+ await expected(page,'#status',/Speech stopped/);
+ await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 1; Total: 2/);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
+ await page.getByLabel('Local voice',{exact:true}).selectOption('en');
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,2);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[1].voice.voiceURI),'en');
+ await page.evaluate(()=>window.__testSpeech[1].onend());
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 2; Total: 2/);
+});
