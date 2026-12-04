@@ -1,0 +1,92 @@
+[
+  {
+    "id": "ms-greeting",
+    "lang": "ms-MY",
+    "text": "Selamat malam, terima kasih sebab singgah."
+  },
+  {
+    "id": "ms-question",
+    "lang": "ms-MY",
+    "text": "Awak tengah baca buku apa sekarang?"
+  },
+  {
+    "id": "ms-gift",
+    "lang": "ms-MY",
+    "text": "Aina menghantar lima bunga ros."
+  },
+  {
+    "id": "ms-follow",
+    "lang": "ms-MY",
+    "text": "Terima kasih Farah kerana mengikuti siaran ini."
+  },
+  {
+    "id": "ms-colloquial",
+    "lang": "ms-MY",
+    "text": "Kejap ya, saya nak ambil air dulu."
+  },
+  {
+    "id": "ms-numbers",
+    "lang": "ms-MY",
+    "text": "Ada 125 penonton dan 2,500 tanda suka."
+  },
+  {
+    "id": "ms-currency",
+    "lang": "ms-MY",
+    "text": "Harga buku itu RM19.90."
+  },
+  {
+    "id": "ms-time",
+    "lang": "ms-MY",
+    "text": "Esok kita mula pukul 8.30 malam."
+  },
+  {
+    "id": "mix-1",
+    "lang": "mixed",
+    "text": "Sis, boleh share link buku tu tak?"
+  },
+  {
+    "id": "mix-2",
+    "lang": "mixed",
+    "text": "Thank you Mira untuk gift tadi, appreciate sangat!"
+  },
+  {
+    "id": "mix-3",
+    "lang": "mixed",
+    "text": "Eh bestnya, boleh review e-reader ni next time?"
+  },
+  {
+    "id": "mix-4",
+    "lang": "mixed",
+    "text": "Okay guys, kejap lagi kita continue live."
+  },
+  {
+    "id": "mix-5",
+    "lang": "mixed",
+    "text": "Wah dah 100 followers, thank you semua!"
+  },
+  {
+    "id": "mix-6",
+    "lang": "mixed",
+    "text": "I baru join, apa yang I missed tadi?"
+  },
+  {
+    "id": "en-1",
+    "lang": "en-US",
+    "text": "What are you reading today?"
+  },
+  {
+    "id": "en-2",
+    "lang": "en-US",
+    "text": "Thank you for sending three roses."
+  },
+  {
+    "id": "en-3",
+    "lang": "en-US",
+    "text": "Can you show us the next page?"
+  },
+  {
+    "id": "en-4",
+    "lang": "en-US",
+    "text": "Please read my comment when you have time."
+  }
+]
