@@ -191,3 +191,48 @@ test('Chromium: packaged PWA loads offline, retains events and accepts local sam
  await page.reload();
  await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
 });
+
+test('Chromium: 10000 durable events retain identity, order and recovery across reload', {timeout:240000},async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();const page=await context.newPage();
+ await page.goto(origin+'/experiments/persistence/browser.html');
+ await expected(page,'#message',/Ready/);
+ const first=await page.evaluate(async()=>{
+  const {createLedger}=await import('./ledger.mjs');
+  const ledger=createLedger('nooir-native-stress-v1'),sessionId='stress';
+  try{
+   for(let i=0;i<10000;i++){
+    const r=await ledger.receive({sessionId,eventId:String(i),text:'Identical sample text'});
+    if(r.duplicate)throw Error('unexpected duplicate '+i);
+   }
+   for(let i=0;i<5000;i++){
+    const r=await ledger.claimNext(sessionId);
+    if(r?.eventId!==String(i)||!await ledger.settle(sessionId,r.seq,r.attempt,'announced'))throw Error('order or acknowledgment '+i);
+   }
+   const interrupted=await ledger.claimNext(sessionId);
+   if(interrupted?.eventId!=='5000')throw Error('wrong interrupted event');
+   return {counts:await ledger.counts(sessionId),attempt:interrupted.attempt,seq:interrupted.seq};
+  }finally{ledger.db.close();}
+ });
+ assert.deepEqual(first.counts,{pending:4999,speaking:1,announced:5000,total:10000});
+ await page.reload();await expected(page,'#message',/Ready/);
+ const last=await page.evaluate(async first=>{
+  const {createLedger}=await import('./ledger.mjs');
+  const ledger=createLedger('nooir-native-stress-v1'),sessionId='stress';
+  try{
+   if(await ledger.recover(sessionId)!==1)throw Error('recovery count');
+   if(await ledger.settle(sessionId,first.seq,first.attempt,'announced'))throw Error('stale acknowledgment accepted');
+   for(let i=0;i<10000;i+=100){
+    const r=await ledger.receive({sessionId,eventId:String(i),text:'Identical sample text'});
+    if(!r.duplicate)throw Error('duplicate lost '+i);
+   }
+   for(let i=5000;i<10000;i++){
+    const r=await ledger.claimNext(sessionId);
+    if(r?.eventId!==String(i)||!await ledger.settle(sessionId,r.seq,r.attempt,'announced'))throw Error('order or acknowledgment '+i);
+   }
+   if(await ledger.claimNext(sessionId)!==null)throw Error('unexpected residual event');
+   return await ledger.counts(sessionId);
+  }finally{ledger.db.close();}
+ },first);
+ assert.deepEqual(last,{pending:0,speaking:0,announced:10000,total:10000});
+});
