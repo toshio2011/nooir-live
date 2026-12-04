@@ -20,13 +20,16 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
+const pwaAssets=['index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
+files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
 before(async()=>{
  server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname,file=files.get(path);
   if(!file){res.writeHead(404).end();return;}
   try{
-   const type=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.webmanifest')?'application/manifest+json':'text/javascript; charset=utf-8';
+   const type=file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.webmanifest')?'application/manifest+json':file.endsWith('.png')?'image/png':file.endsWith('.txt')?'text/plain; charset=utf-8':'text/javascript; charset=utf-8';
    res.writeHead(200,{'Content-Type':type});res.end(await readFile(new URL(file,root)));
   }catch{res.writeHead(500).end();}
  });
@@ -155,4 +158,36 @@ test('Chromium: competing tab cannot recover or speak an owned queue; pause rele
  assert.equal(await b.evaluate(()=>window.__testSpeech[0].text),await a.evaluate(()=>window.__testSpeech[0].text));
  await b.getByRole('button',{name:'Pause listening'}).click();
  await expected(b,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
+});
+
+test('Chromium: packaged PWA loads offline, retains events and accepts local samples',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();
+ await page.goto(origin+'/demo/index.html');
+ await expected(page,'#status',/Ready/);
+ await expected(page,'#offline',/Offline shell cached/);
+ await page.reload();
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const manifest=await page.evaluate(async()=>await (await fetch('./manifest.webmanifest')).json());
+ assert.equal(manifest.display,'standalone');
+ for(const size of [192,512]){
+  const icon=manifest.icons.find(i=>i.sizes===size+'x'+size);
+  assert.ok(icon);
+  const dimensions=await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();return [img.naturalWidth,img.naturalHeight];},icon.src);
+  assert.deepEqual(dimensions,[size,size]);
+ }
+ await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
+ await context.setOffline(true);
+ await page.reload();
+ await expected(page,'#network',/Network: offline/);
+ await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
+ await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ await page.getByRole('button',{name:'Pause listening'}).click();
+ await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
+ await page.reload();
+ await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
 });
