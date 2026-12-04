@@ -33,3 +33,6 @@ See [upstream inventory](UPSTREAM_REFERENCES.md), [feasibility matrix/ADRs/risks
 
 ## Pinned connector audit
 [CONNECTOR_AUDIT.md](CONNECTOR_AUDIT.md) records three exact revisions, manifest and license evidence, the documented TikLive relay loss risk, Tokio signer/reconnect source review, original connector hosted-service license conditions, and pending platform permission review. No real connection attempted. Continue synthetic tests and browser speech research independently. No production connector chosen.
+
+## First regression suite
+Added tests/browser-feasibility.test.mjs using Node's built-in test runner and a mocked DOM/speech API: explicit start and FIFO (including independent identical text), cancellation/stale callback, errors/retry, local voice/rate/volume, no local voice or synthesis, replay, manifest and offline shell static checks. GitHub Actions workflow added. Runs 47303751423 and 47303751895 were queued at first inspection; do not claim passing until results confirmed. Tests are synthetic and static, not browser-engine, actual audible speech, PWA install/offline or hardware evidence. Run locally with `node --test tests/browser-feasibility.test.mjs`. Reuse shortlist added to UPSTREAM_REFERENCES.md. No third-party runtime packages added.
