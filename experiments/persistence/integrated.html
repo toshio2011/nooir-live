@@ -19,8 +19,16 @@ button,select,input{font:inherit;min-height:44px;max-width:100%}button{padding:.
 <fieldset><legend>Listening controls</legend>
 <label for="voice">Local voice</label><select id="voice"><option value="">Automatic language match</option></select>
 <label for="rate">Speech speed</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1">
+<label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".5" max="2" step=".1" value="1">
+<label><input id="adaptive" type="checkbox"> Adaptive speed (optional)</label>
+<label for="maxRate">Maximum adaptive speed</label><input id="maxRate" type="range" min="1" max="2.5" step=".1" value="1.8">
 <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
 <button id="start" disabled>Start or resume listening</button><button id="pause" disabled>Pause listening</button>
 </fieldset>
 <p>Only one tab can play this queue at a time. Start recovers unfinished claims after an interruption; an interrupted announcement may repeat. If new items arrive after playback stops, press start again. A speech completion callback does not prove the sound was audible.</p>
+<section aria-labelledby="diagnostics-heading"><h2 id="diagnostics-heading">Device test report</h2>
+<p>Run a listening test, switch apps or lock the screen, then return. Record whether you actually heard the speech. Reports contain capabilities, counts and recent lifecycle events, not comment text or account details.</p>
+<label for="heard">Was speech audible?</label><select id="heard"><option value="not-tested">Not tested</option><option value="yes">Yes</option><option value="partly">Partly</option><option value="no">No</option></select>
+<button id="report">Generate test report</button><button id="copyReport" disabled>Copy report</button><p id="reportStatus" role="status"></p>
+<label for="reportText">Test report (review before sharing)</label><textarea id="reportText" rows="8" readonly style="width:100%;box-sizing:border-box;font:inherit"></textarea></section>
 <script type="module" src="./integrated.mjs"></script></main></body></html>
