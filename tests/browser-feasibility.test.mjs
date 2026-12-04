@@ -14,7 +14,7 @@ function harness({local=true, speech=true}={}) {
   });
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) nodes.set(match[1],make());
   const el = id => {assert.ok(nodes.has(id), 'unknown element '+id);return nodes.get(id);};
-  el('rate').value='1';el('volume').value='.7';
+  el('rate').value='1';el('volume').value='.7';el('pitch').value='1';el('maxRate').value='1.8';el('adaptive').checked=false;
   const utterances=[];
   const voiceList=[{name:'English local',lang:'en-US',voiceURI:'en',localService:local,default:true},{name:'Malay local',lang:'ms-MY',voiceURI:'ms',localService:local},{name:'Remote',lang:'en-US',voiceURI:'remote',localService:false}];
   const synth={getVoices:()=>voiceList,addEventListener(){},speak(u){utterances.push(u);},cancel(){}};
@@ -63,4 +63,24 @@ test('manifest and static offline shell reference real assets',()=>{
   for(const icon of manifest.icons)assert.ok(readFileSync(new URL('../experiments/browser/'+icon.src,import.meta.url)).length);
   const sw=readFileSync(new URL('../experiments/browser/sw.js',import.meta.url),'utf8');new vm.Script(sw);
   assert.match(sw,/cache\.addAll\(ASSETS\)/);assert.match(sw,/event\.request\.method!=="GET"/);
+});
+
+test('duplicate terminal callbacks cannot acknowledge another item',()=>{
+  const h=harness();h.click('english');h.click('start');const first=h.utterances[0];first.onend();first.onend();first.onerror({error:'late'});
+  assert.match(h.el('counts').textContent,/Pending: 0; completed callbacks: 1; playback: enabled/);
+  h.click('malay');const second=h.utterances[1];second.onerror({error:'synthetic'});second.onend();
+  assert.match(h.el('counts').textContent,/Pending: 1; completed callbacks: 1; playback: paused/);
+  h.click('start');h.complete();assert.match(h.el('counts').textContent,/Pending: 0; completed callbacks: 2/);
+});
+test('adaptive rate is opt-in, bounded, returns to normal, and pitch is applied',()=>{
+  const h=harness();h.el('adaptive').checked=true;h.el('rate').value='1.2';h.el('maxRate').value='1.4';h.el('pitch').value='1.3';
+  h.click('burst');h.click('start');assert.equal(h.utterances[0].rate,1.4);assert.equal(h.utterances[0].pitch,1.3);
+  h.complete();assert.equal(h.utterances[1].rate,1.2);
+  for(let i=1;i<6;i++)h.complete();
+  assert.match(h.el('counts').textContent,/Pending: 0; completed callbacks: 6/);
+});
+test('synthetic burst of 600 distinct interactions completes without loss',()=>{
+  const h=harness();for(let i=0;i<100;i++)h.click('burst');
+  h.click('start');for(let i=0;i<600;i++){assert.equal(h.utterances.length,i+1);h.complete();}
+  assert.match(h.el('counts').textContent,/Pending: 0; completed callbacks: 600/);
 });
