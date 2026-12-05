@@ -65,6 +65,6 @@ export function openFixtureSpool(path,{capacity=128}={}){
     return {status:200,acknowledged:Math.max(s.acked,through)};
    });
   }
-  return {streamId,publish,read,acknowledge,close:()=>db.close()};
+  return {streamId,publish,read,acknowledge,checkpoint:()=>{const {highest,offered,acked}=state();return {highest,offered,acknowledged:acked};},close:()=>db.close()};
  }catch(error){db.close();throw error;}
 }
