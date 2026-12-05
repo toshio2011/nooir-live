@@ -20,8 +20,8 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-for(const name of ['normalize.mjs','delivery.mjs','replay.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-const pwaAssets=['normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+const pwaAssets=['commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -418,4 +418,33 @@ test('Chromium: packaged history renders literal text, filters states and isolat
  await page.reload();await expected(page,'#status',/Ready/);
  await page.getByRole('button',{name:'Refresh interaction history'}).click();
  await expected(page,'#historyStatus',/20 interactions shown/);
+});
+
+test('Chromium: bilingual typed creator commands use real controls; audience text never dispatches',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ async function command(text,pattern){await page.getByLabel('Your command').fill(text);await page.getByRole('button',{name:'Run creator command'}).click();await expected(page,'#commandStatus',pattern);}
+ await command('Laju sikit',/Speech speed: 1.1/);
+ assert.equal(await page.locator('#rate').inputValue(),'1.1');
+ await command('Perlahan sikit',/Speech speed: 1.0/);
+ await command('Kuat sikit',/Volume: 0.8/);
+ await command('Volume turun',/Volume: 0.7/);
+ await command('delete history',/No action taken/);
+ await page.evaluate(async()=>{
+  const {createLedger}=await import('/demo/ledger.mjs');
+  const l=createLedger('nooir-integrated-feasibility-v1');
+  try{await l.receive({sessionId:'demo',eventId:'command-like-chat',text:'pause reading'});}finally{l.db.close();}
+ });
+ await command('Berapa komen belum baca?',/1 pending/);
+ await command('Sambung baca',/Start requested/);
+ await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),'pause reading');
+ await page.evaluate(()=>window.__testSpeech[0].onend());
+ await expected(page,'#counts',/Completed: 1; Total: 1/);
+ await page.getByLabel('Keep listening when the queue is empty').check();
+ await command('Resume reading',/Start requested/);
+ await expected(page,'#status',/Waiting for new interactions/);
+ await command('Berhenti baca',/Pause requested/);
+ await expected(page,'#status',/Paused/);
 });
