@@ -39,25 +39,25 @@ jobs:
               })
               with urllib.request.urlopen(req, timeout=30) as res:
                   return json.load(res)
-          run = get("/actions/runs/47512395620")
+          run = get("/actions/runs/47514169144")
           assert run["status"] == "completed" and run["conclusion"] == "success"
-          assert run["head_sha"] == "754a8435a4b5e6b3a564f4a40deac0127468fb3b"
+          assert run["head_sha"] == "bc8d3dfbd5dfec33cb8c9c42d513e5153ec9ef3e"
           assert run["head_repository"]["full_name"] == repo
           assert run["path"] == ".github/workflows/phase-0.yml"
-          jobs = get("/actions/runs/47512395620/jobs")["jobs"]
+          jobs = get("/actions/runs/47514169144/jobs")["jobs"]
           assert {j["name"] for j in jobs} == {"synthetic-regression", "persistence-regression", "browser-regression"}
           assert all(j["conclusion"] == "success" for j in jobs)
-          artifact = next(a for a in get("/actions/runs/47512395620/artifacts")["artifacts"] if a["id"] == 15929471467)
+          artifact = next(a for a in get("/actions/runs/47514169144/artifacts")["artifacts"] if a["id"] == 15930587670)
           assert artifact["name"] == "nooir-live-pwa-feasibility"
           assert artifact["workflow_run"]["id"] == run["id"]
           assert not artifact["expired"]
-          assert artifact["digest"] == "sha256:7a00ed795a99ef4bdccb6534ebb7f22c056bfe51d6193d34cd886d6ba2d9ed53"
+          assert artifact["digest"] == "sha256:f2199a65768def1cd54a24a6cd40512110b69242670fae5de07a2c76fd7b2eaa"
           PY
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$REPO/actions/artifacts/15929471467/zip" -o preview.zip
-          printf '%s  preview.zip\n' '7a00ed795a99ef4bdccb6534ebb7f22c056bfe51d6193d34cd886d6ba2d9ed53' | sha256sum -c -
+            "https://api.github.com/repos/$REPO/actions/artifacts/15930587670/zip" -o preview.zip
+          printf '%s  preview.zip\n' 'f2199a65768def1cd54a24a6cd40512110b69242670fae5de07a2c76fd7b2eaa' | sha256sum -c -
           python3 - <<'PY'
           import pathlib, stat, zipfile
           allowed = {"index.html", "integrated.mjs", "ledger.mjs", "playback.mjs",
