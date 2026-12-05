@@ -5,7 +5,7 @@ import {deliveryCounts} from './delivery.mjs';
 const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
-let session='demo',player=null,streamBusy=false;
+let session='demo',player=null,streamBusy=false,collection=null;
 const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
@@ -41,8 +41,11 @@ function loadVoices(){
 }
 function controls(){
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
- $('queueMode').disabled=!ready||adding||streamBusy||!!run;
- for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||session!==streamSession;
+ $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection;
+ for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession;
+ $('collectionLimit').disabled=!!collection||session!==streamSession;
+ $('collectStart').disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
+ $('collectStop').disabled=!collection||collection.stopped;
  $('refresh').disabled=!ready;
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
  $('pause').disabled=!run||run.paused;
@@ -102,10 +105,11 @@ async function refreshStream(){
  }catch{if(session===streamSession)$('streamCounts').textContent='Unable to read stream state.';}
 }
 async function streamAction(action){
- if(!ready||streamBusy||session!==streamSession)return;
+ if(!ready||streamBusy||session!==streamSession)return false;
  streamBusy=true;controls();
  try{
   const a=await streamStatus(ledger,streamId);
+  if(action==='auto'&&a.needsReplay)return false;
   if(action==='gap'){
    const r=await receiveFrame(ledger,syntheticFrame(a.expected+1));
    $('streamStatus').textContent=r.kind==='gap'?'Gap detected. Replay from '+r.expected+'.':'Unexpected disposition: '+r.kind;
@@ -117,19 +121,60 @@ async function streamAction(action){
     if(!r.acknowledge)throw new Error('Delivery blocked');
     count++;
    }
-   $('streamStatus').textContent=count+' simulated delivery receipt(s) recorded or replayed.';
+   if(action!=='auto')$('streamStatus').textContent=count+' simulated delivery receipt(s) recorded or replayed.';
   }
- }catch(e){$('streamStatus').textContent='Simulation stopped. Check storage or replay status.';}
+ return true;
+ }catch(e){$('streamStatus').textContent='Simulation stopped. Check storage or replay status.';return false;}
  finally{streamBusy=false;controls();await refresh();await refreshStream();}
 }
 $('queueMode').onchange=async()=>{
- if(run||adding||streamBusy)return;
+ if(run||adding||streamBusy||collection)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
  controls();await refresh();await refreshStream();
 };
 $('receiveNext').onclick=()=>streamAction('next');
 $('simulateGap').onclick=()=>streamAction('gap');
 $('replayGap').onclick=()=>streamAction('replay');
+// A separate collection lock prevents two tabs generating the same batch.
+// Playback ownership is independent, so pausing speech never stops collection.
+function stopCollection(){
+ if(!collection)return;
+ collection.stopped=true;
+ collection.wake?.();
+ controls();
+}
+function waitTick(token){
+ return new Promise(resolve=>{
+  if(token.stopped){resolve();return;}
+  const timer=setTimeout(()=>{token.wake=null;resolve();},1000);
+  token.wake=()=>{clearTimeout(timer);token.wake=null;resolve();};
+ });
+}
+$('collectStop').onclick=stopCollection;
+window.addEventListener('pagehide',stopCollection);
+$('collectStart').onclick=async()=>{
+ if(collection||streamBusy||!ready||!locks||session!==streamSession)return;
+ const limit=Number($('collectionLimit').value);
+ if(![12,60].includes(limit))return;
+ const token={stopped:false,wake:null};collection=token;controls();
+ let count=0,message='Collection stopped.';
+ try{
+  await locks.request('nooir-ordered-demo:collection',{ifAvailable:true},async lock=>{
+   if(!lock){message='Another tab is collecting simulated events.';return;}
+   $('collectionStatus').textContent='Collecting up to '+limit+' simulated deliveries.';
+   while(!token.stopped&&count<limit){
+    if(!await streamAction('auto')){message='Collection stopped: replay or storage needs attention.';return;}
+    count++;
+    if(count<limit&&!token.stopped)await waitTick(token);
+   }
+   message=(token.stopped?'Collection stopped. ':'Batch complete. ')+count+' deliveries processed.';
+  });
+ }catch{message='Collection failed. Saved deliveries remain.';}
+ finally{
+  if(collection===token)collection=null;
+  $('collectionStatus').textContent=message;controls();await refresh();await refreshStream();
+ }
+};
 async function addSamples(samples){
  if(adding||!ready)return;adding=true;controls();let stored=0;
  try{
