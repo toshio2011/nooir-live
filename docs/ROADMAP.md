@@ -1,6 +1,6 @@
 # Roadmap and acceptance gates
 
-Phase 0 is in progress; issue #1 and draft PR #2 track evidence. This ten-phase revision reconciles the expanded research brief with earlier planning. Existing browser experiment preserved; no later phase started. Accessibility, security, reliability and testing apply continuously, not just at release. A failed experiment can yield a documented unsupported capability and a safe fallback; never claim a pass without evidence.
+Phase 0 is in progress; issue #1 and draft PR #2 track evidence. This ten-phase revision reconciles the expanded research brief with earlier planning. Existing browser experiment preserved; narrow prototypes now cover parts of Phases 1–3 and 5, but no phase acceptance gate has been signed off. Accessibility, security, reliability and testing apply continuously, not just at release. A failed experiment can yield a documented unsupported capability and a safe fallback; never claim a pass without evidence.
 
 | Phase | Scope | Acceptance gate |
 |---|---|---|
@@ -52,4 +52,7 @@ Keep Nooir Voice within this repository as a modular extension of the existing s
 - Security: no secret leakage, cross-session access, unsafe HTML, or unauthorized microphone use.
 - Publish test evidence, known limitations and supported platform matrix; separate simulated, automated and real-device results.
 
-Next action: Phase 0 proof of concept, then core simulator and queue tests before building advanced UI.
+Next action: verify the integrated ordered-event simulator, obtain actual phone preview and authorized LIVE evidence, then proceed through the remaining Phase 0–3 acceptance gates. Advanced Voice Studio does not block personal-use listening.
+
+## Evidence checkpoint — 5 December 2026
+Baseline 65/65 automated cases passed at 2894690e16f5faef7a00e0901e3dbaddca984f7b ([CI 47473064030](https://github.com/toshio2011/nooir-live/actions/runs/47473064030)). No gate closed: 0 requires real connector/phone/voice/host evidence; 1 requires actual install, VoiceOver/TalkBack and safe update evidence; 2 requires authorized LIVE and transport/hosting validation; 3 requires actual LIVE listening on a second device. 4 pending real mobile; 5 benchmark and injected Yati adapter contracts only, license and runtime gates remain; 6 automated accessibility foundation, no recognition implemented; 7–9 planned. Voice Studio 5A–5G remain in roadmap, not prerequisites to Phase 3. No whole-project percentage claimed. Current integration adds ordered simulated receipt/replay controls and shared playback in the PWA, with distinct original-sample and ordered-session queues. New case pending CI (66 authored). No automatic continuous arrivals, real network replay or deployed site. Manual preview workflow remains pinned to the older verified candidate; do not silently change or deploy it. A future upgrade needs explicit testing of database schema v1 to v3 and service-worker updates on the published origin; older app may be unable to reopen newer database schema, so do not assume safe downgrade.
