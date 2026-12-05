@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test ledger.test.mjs playback.test.mjs normalize.test.mjs delivery.test.mjs replay.test.mjs commands.test.mjs recognition.test.mjs feedback.test.mjs fixture-relay.test.mjs relay-poller.test.mjs fixture-spool.test.mjs"
+    "test": "node --test ledger.test.mjs playback.test.mjs normalize.test.mjs delivery.test.mjs replay.test.mjs commands.test.mjs recognition.test.mjs feedback.test.mjs fixture-relay.test.mjs relay-poller.test.mjs fixture-spool.test.mjs hosted-pilot-budget.test.mjs"
   },
   "dependencies": {
     "dexie": "4.4.7"
