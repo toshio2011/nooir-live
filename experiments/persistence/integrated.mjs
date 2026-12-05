@@ -2,6 +2,7 @@ import {createLedger} from './ledger.mjs';
 import {createPlayback} from './playback.mjs';
 import {receiveFrame,streamStatus} from './replay.mjs';
 import {deliveryCounts} from './delivery.mjs';
+import {createCommandDispatcher} from './commands.mjs';
 const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
@@ -10,7 +11,7 @@ const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
-let historyVersion=0,historyBefore=null,historyBusy=false;
+let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false;
 const diagnosticLog=[];
 let latestCounts=null,lastSpeechError=null;
 function record(kind,detail=''){
@@ -51,6 +52,7 @@ function controls(){
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
+ $('commandSubmit').disabled=!ready||commandBusy;
  $('historyRefresh').disabled=!ready||historyBusy;
  $('historyOlder').disabled=!ready||historyBusy||historyBefore===null;
 }
@@ -276,6 +278,32 @@ $('start').onclick=async()=>{
 function pauseListening(){if(!run)return;run.paused=true;controls();void player?.pause();}
 $('pause').onclick=pauseListening;
 window.addEventListener('pagehide',pauseListening);
+function adjust(id,delta,label){
+ const input=$(id);
+ const value=Math.round(Math.min(Number(input.max),Math.max(Number(input.min),Number(input.value)+delta))*10)/10;
+ input.value=String(value);
+ return label+': '+value.toFixed(1)+'. Applies to the next announcement.';
+}
+const dispatchCommand=createCommandDispatcher({
+ pause:()=>{if($('pause').disabled)return 'Listening is not active or already pausing.';pauseListening();return 'Pause requested. Collection is unchanged.';},
+ resume:()=>{if($('start').disabled)return 'Start unavailable. Check listening status.';$('start').click();return 'Start requested. Check listening status.';},
+ faster:()=>adjust('rate',0.1,'Speech speed'),
+ slower:()=>adjust('rate',-0.1,'Speech speed'),
+ louder:()=>adjust('volume',0.1,'Volume'),
+ quieter:()=>adjust('volume',-0.1,'Volume'),
+ pending:async()=>{const selected=session,c=await ledger.counts(selected);return 'Queued announcements (all eligible interaction types): '+c.pending+' pending, '+c.speaking+' speaking, '+c.announced+' completed callbacks.';},
+ status:()=> $('status').textContent+' '+$('collectionStatus').textContent,
+ help:()=> 'Pause reading, resume reading, faster, slower, volume up, volume down, pending, status, help. Malay alternatives: berhenti baca, sambung baca, laju sikit, perlahan sikit, kuat sikit, volume turun, berapa belum baca, status bacaan, bantuan.'
+});
+$('commandForm').onsubmit=async event=>{
+ event.preventDefault();
+ if(!ready||commandBusy)return;
+ commandBusy=true;controls();
+ try{
+  const result=await dispatchCommand({source:'creator-manual',text:$('commandText').value});
+  $('commandStatus').textContent=result.ok?result.message:result.reason==='unknown-command'?'Command not recognized. Try Help. No action taken.':'Command unavailable or failed. Check status.';
+ }finally{commandBusy=false;controls();}
+};
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
  await ledger.db.open();ready=true; $('queueMode').value='samples';await refresh();controls();
