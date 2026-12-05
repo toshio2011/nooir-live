@@ -58,3 +58,13 @@ test('concurrent same-sequence retries preserve a single durable receipt',async 
  assert.equal(results.filter(r=>r.kind==='committed').length,1);assert.equal(results.filter(r=>r.kind==='replayed-frame').length,9);
  assert.equal((await l.counts(session)).total,1);
 });
+
+test('repeated conflicting gift final cannot bypass blocked cursor',async t=>{
+ const {ledger:l}=await fixture(t);
+ await receiveFrame(l,frame(1,{type:'gift',giftName:'rose',quantity:5,streakId:'s1',streakState:'update'}));
+ const bad=frame(2,{type:'gift',giftName:'rose',quantity:3,streakId:'s1',streakState:'final'});
+ for(let i=0;i<2;i++){
+  const r=await receiveFrame(l,bad);assert.equal(r.kind,'delivery-blocked');assert.equal(r.acknowledge,false);assert.equal(r.committed,1);
+ }
+ assert.equal((await l.counts(session)).total,0);
+});
