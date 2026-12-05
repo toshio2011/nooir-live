@@ -72,3 +72,34 @@ test('1000 independently identified events are retained and drained',async t=>{
  assert.equal(await l.claimNext('s'),null);
  assert.deepEqual(await l.counts('s'),{pending:0,speaking:0,announced:1000,total:1000});
 });
+
+test('history pages newest first with exclusive cursor and isolated sessions',async t=>{
+ const {ledger:l,open}=await fixture(t);
+ const ids=[];
+ for(let i=0;i<5;i++){ids.push((await l.receive(event(String(i)))).seq);await l.receive(event(String(i),'other'));}
+ const first=await l.history('s',{limit:2});
+ assert.deepEqual(first.items.map(r=>r.seq),[ids[4],ids[3]]);
+ assert.equal(first.nextBefore,ids[3]);
+ l.db.close();const r=open();
+ const second=await r.history('s',{limit:2,before:first.nextBefore});
+ assert.deepEqual(second.items.map(r=>r.seq),[ids[2],ids[1]]);
+ const last=await r.history('s',{limit:2,before:second.nextBefore});
+ assert.deepEqual(last.items.map(r=>r.seq),[ids[0]]);assert.equal(last.nextBefore,null);
+ assert.equal((await r.counts('s')).pending,5);
+});
+test('history status filters reflect durable state without modifying the queue',async t=>{
+ const {ledger:l}=await fixture(t);
+ for(let i=0;i<3;i++)await l.receive(event(String(i)));
+ const first=await l.claimNext('s');await l.settle('s',first.seq,first.attempt,'announced');
+ const next=await l.claimNext('s');
+ assert.equal((await l.history('s',{state:'announced'})).items[0].seq,first.seq);
+ assert.equal((await l.history('s',{state:'speaking'})).items[0].seq,next.seq);
+ assert.equal((await l.history('s',{state:'pending'})).items.length,1);
+ await l.recover('s');
+ assert.equal((await l.history('s',{state:'speaking'})).items.length,0);
+ assert.equal((await l.history('s',{state:'pending'})).items.length,2);
+});
+test('history rejects unbounded and invalid queries',async t=>{
+ const {ledger:l}=await fixture(t);
+ for(const args of [{limit:101},{limit:0},{before:0},{state:'unknown'}])await assert.rejects(l.history('s',args),TypeError);
+});
