@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Miniflare} from 'miniflare';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readdir} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -85,4 +87,54 @@ test('workerd: bounded capacity, pagination, and explicit retry after ACK',async
  assert.equal((await (await admit(mf,b,'overflow')).json()).sequence,129);
  const next=await (await call(mf,b,'/frames?after=32')).json();
  assert.deepEqual(next.frames.map(x=>x.sequence),Array.from({length:32},(_,i)=>33+i));
+});
+
+test('workerd: durable admission-rate ceiling retains idempotent retry and rejects session-window changes',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'nooir-rate-'));let mf;
+ const now=Date.now(),b=bindings({PILOT_STARTS:String(now-1000),PILOT_EXPIRES:String(now+180000)});
+ t.after(async()=>{if(mf)await mf.dispose();await rm(dir,{recursive:true,force:true});});
+ mf=start(b,dir);
+ for(let i=1;i<=180;i++){
+  assert.equal((await admit(mf,b,'rate-'+i)).status,200);
+  if(i%30===0){const page=await (await call(mf,b,'/frames?after='+(i-30))).json();assert.equal(page.frames.length,30);assert.equal((await ack(mf,b,i)).status,200);}
+ }
+ const r=await admit(mf,b,'rate-overflow');assert.equal(r.status,429);assert.equal((await r.json()).error,'admission-rate-limit');
+ assert.ok(Number(r.headers.get('Retry-After'))>=1);
+ assert.equal((await (await admit(mf,b,'rate-1')).json()).duplicate,true);
+ await mf.dispose();mf=null;
+ mf=start({...b,PILOT_EXPIRES:String(now+200000)},dir);
+ const changed=await call(mf,b,'/frames?after=180');assert.equal(changed.status,409);assert.equal((await changed.json()).error,'session-policy-conflict');
+ await mf.dispose();mf=null;
+ mf=start(b,dir);
+ assert.equal((await admit(mf,b,'rate-overflow')).status,429);
+ assert.equal((await call(mf,b,'/revoke',{role:'producer',method:'POST'})).status,200);
+});
+async function sqliteFiles(dir){
+ const entries=await readdir(dir,{withFileTypes:true});
+ const out=[];
+ for(const e of entries){const path=join(dir,e.name);if(e.isDirectory())out.push(...await sqliteFiles(path));else if(e.name.endsWith('.sqlite'))out.push(path);}
+ return out;
+}
+async function readExpiryState(dir){
+ for(const path of await sqliteFiles(dir)){
+  let db;
+  try{
+   db=new DatabaseSync(path,{readOnly:true});
+   const table=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='relay_state'").get();
+   if(table)return {revoked:db.prepare('SELECT revoked FROM relay_state WHERE id=1').get().revoked,frames:db.prepare('SELECT COUNT(*) AS n FROM relay_frames').get().n,admissions:db.prepare('SELECT COUNT(*) AS n FROM relay_admissions').get().n};
+  }catch{/* local runtime may be initializing the file */}finally{db?.close();}
+ }
+ return null;
+}
+test('workerd: scheduled expiry removes pending fixture data without another HTTP request', {timeout:30000},async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'nooir-expiry-')),now=Date.now(),expires=now+7000;
+ const b=bindings({PILOT_STARTS:String(now-1000),PILOT_EXPIRES:String(expires)}),mf=start(b,dir);
+ t.after(async()=>{await mf.dispose();await rm(dir,{recursive:true,force:true});});
+ assert.equal((await admit(mf,b,'expire-pending')).status,200);
+ assert.deepEqual(await readExpiryState(dir),{revoked:0,frames:1,admissions:1});
+ let state;
+ // Observe the pinned local runtime database read-only; do not trigger cleanup via a request.
+ for(let i=0;i<80;i++){state=await readExpiryState(dir);if(state?.revoked===1)break;await sleep(200);}
+ assert.deepEqual(state,{revoked:1,frames:0,admissions:0});
+ assert.equal((await call(mf,b,'/frames?after=0')).status,410);
 });
