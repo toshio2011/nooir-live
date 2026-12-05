@@ -57,7 +57,7 @@ html = html.replace("</head>", """<link rel="manifest" href="./manifest.webmanif
 <link rel="apple-touch-icon" href="./icon-180.png">
 <meta name="theme-color" content="#30263f">
 </head>""")
-html = html.replace("</main>", """<section aria-labelledby="install-heading">
+html = html.replace("</main>", """<section class="panel" aria-labelledby="install-heading"><p class="eyebrow">Installation</p>
 <h2 id="install-heading">Install Nooir Live</h2>
 <p>On iPhone or iPad, open Safari, use Share and Add to Home Screen. On Android, look for Install app or Add to Home Screen in your browser menu. On supported desktop browsers, use the browser install option. Installation support varies by browser.</p>
 <p id="network" role="status">Checking network…</p>
