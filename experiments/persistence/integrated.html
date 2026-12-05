@@ -26,6 +26,10 @@ button,select,input{font:inherit;min-height:44px;max-width:100%}button{padding:.
 <button id="receiveNext" disabled>Receive next simulated event</button>
 <button id="simulateGap" disabled>Simulate missing delivery</button>
 <button id="replayGap" disabled>Replay missing deliveries</button>
+<label for="collectionLimit">Automatic collection batch</label><select id="collectionLimit"><option value="12">12 deliveries</option><option value="60">60 deliveries</option></select>
+<button id="collectStart" disabled>Start simulated collection</button><button id="collectStop" disabled>Stop simulated collection</button>
+<p id="collectionStatus" role="status">Collection stopped.</p>
+<p>Collection generates one synthetic delivery per second while this page is active, up to the selected batch. Speech pause does not stop collection. A reload stops automatic collection; saved deliveries remain. Background timing is not guaranteed.</p>
 </fieldset>
 <fieldset><legend>Listening controls</legend>
 <label for="voice">Local voice</label><select id="voice"><option value="">Automatic language match</option></select>
