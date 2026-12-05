@@ -499,3 +499,26 @@ test('Chromium: spoken command feedback is explicit, exclusive and does not ackn
  await page.evaluate(()=>window.__testSpeech.at(-1).onend());
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1/);
 });
+
+test('Chromium: Malay command response keeps its language even if next-command selection changes',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.getByRole('button',{name:'Add English sample'}).click();await expected(page,'#counts',/Pending: 1/);
+ await page.getByLabel('Command response language').selectOption('ms-MY');
+ await page.getByLabel('Your command').fill('how many pending?');
+ await page.getByRole('button',{name:'Run creator command'}).click();
+ await expected(page,'#commandStatus',/1 belum dibaca/);
+ assert.equal(await page.locator('#commandStatus').getAttribute('lang'),'ms-MY');
+ await page.getByLabel('Command response language').selectOption('en-US');
+ await page.getByRole('button',{name:'Read command response aloud'}).click();
+ await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].lang),'ms-MY');
+ assert.ok((await page.evaluate(()=>window.__testSpeech[0].text)).includes('1 belum dibaca'));
+ await page.evaluate(()=>window.__testSpeech[0].onend());await expected(page,'#feedbackStatus',/completion callback/);
+ await page.getByLabel('Your command').fill('Laju sikit');
+ await page.getByRole('button',{name:'Run creator command'}).click();
+ await expected(page,'#commandStatus',/Speech speed: 1.1/);
+ assert.equal(await page.locator('#commandStatus').getAttribute('lang'),'en-US');
+ await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+});
