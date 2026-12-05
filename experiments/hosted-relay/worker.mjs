@@ -52,6 +52,7 @@ export class SyntheticRelay extends DurableObject {
   super(ctx,env);this.storage=ctx.storage;this.sql=ctx.storage.sql;this.env=env;
   this.sql.exec('CREATE TABLE IF NOT EXISTS relay_state (id INTEGER PRIMARY KEY CHECK(id=1), epoch TEXT NOT NULL, highest INTEGER NOT NULL, offered INTEGER NOT NULL, acked INTEGER NOT NULL, revoked INTEGER NOT NULL) STRICT');
   this.sql.exec('CREATE TABLE IF NOT EXISTS relay_frames (seq INTEGER PRIMARY KEY, raw TEXT NOT NULL) STRICT');
+  this.sql.exec('CREATE TABLE IF NOT EXISTS relay_admissions (delivery_id TEXT PRIMARY KEY, kind TEXT NOT NULL, seq INTEGER NOT NULL) STRICT');
   this.sql.exec('INSERT OR IGNORE INTO relay_state VALUES (1, ?, 0, 0, 0, 0)','hosted-'+crypto.randomUUID());
  }
  state(){return this.sql.exec('SELECT * FROM relay_state WHERE id=1').one();}
@@ -75,6 +76,8 @@ export class SyntheticRelay extends DurableObject {
     const s=this.state();
     if(s.revoked)return json(410,{error:'revoked'});
     if(Date.now()>=c.expires)return json(410,{error:'pilot-expired'});
+    const prior=this.sql.exec('SELECT kind,seq FROM relay_admissions WHERE delivery_id=?',input.id).toArray()[0];
+    if(prior)return prior.kind===input.type?json(200,{accepted:true,duplicate:true,streamId:s.epoch,sequence:prior.seq}):json(409,{error:'delivery-conflict'});
     if(s.highest>=3600)return json(429,{error:'admission-budget-exhausted'});
     if(s.highest-s.acked>=128)return json(409,{error:'backpressure'});
     const seq=s.highest+1;
@@ -82,6 +85,7 @@ export class SyntheticRelay extends DurableObject {
     if(input.type==='comment')raw.text='Hai, synthetic sample '+seq;
     if(input.type==='gift')Object.assign(raw,{giftName:'ros',quantity:1});
     this.sql.exec('INSERT INTO relay_frames VALUES (?,?)',seq,JSON.stringify(raw));
+    this.sql.exec('INSERT INTO relay_admissions VALUES (?,?,?)',input.id,input.type,seq);
     this.sql.exec('UPDATE relay_state SET highest=? WHERE id=1',seq);
     return json(200,{accepted:true,streamId:s.epoch,sequence:seq});
    });
@@ -103,7 +107,7 @@ export class SyntheticRelay extends DurableObject {
     return json(200,{acknowledged:Math.max(s.acked,through)});
    }
    if(u.pathname==='/revoke'&&req.method==='POST'){
-    this.sql.exec('DELETE FROM relay_frames');this.sql.exec('UPDATE relay_state SET revoked=1,acked=offered WHERE id=1');
+    this.sql.exec('DELETE FROM relay_frames');this.sql.exec('DELETE FROM relay_admissions');this.sql.exec('UPDATE relay_state SET revoked=1,acked=highest,offered=highest WHERE id=1');
     return json(200,{revoked:true});
    }
    return json(404,{error:'not-found'});
