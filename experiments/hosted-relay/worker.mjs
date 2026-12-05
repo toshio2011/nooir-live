@@ -4,6 +4,7 @@ import {DurableObject} from 'cloudflare:workers';
 const JSON_HEADERS={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const sessionPattern=/^[a-z0-9-]{1,64}$/;
 const tokenPattern=/^[a-f0-9]{64}$/;
+const MAX_ADMISSIONS=3600,MAX_PENDING=128,MAX_PER_MINUTE=180;
 const json=(status,data,headers={})=>Response.json(data,{status,headers:{...JSON_HEADERS,...headers}});
 const integer=(url,key)=>{const s=url.searchParams.get(key);return s!==null&&/^\d+$/.test(s)?Number(s):NaN;};
 async function equalToken(actual,expected){
@@ -54,8 +55,30 @@ export class SyntheticRelay extends DurableObject {
   this.sql.exec('CREATE TABLE IF NOT EXISTS relay_frames (seq INTEGER PRIMARY KEY, raw TEXT NOT NULL) STRICT');
   this.sql.exec('CREATE TABLE IF NOT EXISTS relay_admissions (delivery_id TEXT PRIMARY KEY, kind TEXT NOT NULL, seq INTEGER NOT NULL) STRICT');
   this.sql.exec('INSERT OR IGNORE INTO relay_state VALUES (1, ?, 0, 0, 0, 0)','hosted-'+crypto.randomUUID());
+  this.sql.exec('CREATE TABLE IF NOT EXISTS relay_policy (id INTEGER PRIMARY KEY CHECK(id=1), starts INTEGER NOT NULL, expires INTEGER NOT NULL, rate_window INTEGER NOT NULL, rate_count INTEGER NOT NULL) STRICT');
  }
  state(){return this.sql.exec('SELECT * FROM relay_state WHERE id=1').one();}
+ policy(){return this.sql.exec('SELECT * FROM relay_policy WHERE id=1').toArray()[0];}
+ revokeData(){
+  this.storage.transactionSync(()=>{
+   if(this.state().revoked)return;
+   this.sql.exec('DELETE FROM relay_frames');this.sql.exec('DELETE FROM relay_admissions');this.sql.exec('UPDATE relay_state SET revoked=1,acked=highest,offered=highest WHERE id=1');
+  });
+ }
+ async alarm(){
+  const p=this.policy();if(!p||this.state().revoked)return;
+  if(Date.now()<p.expires){await this.storage.setAlarm(p.expires);return;}
+  this.revokeData();
+ }
+ async bindPolicy(c){
+  const p=this.storage.transactionSync(()=>{
+   this.sql.exec('INSERT OR IGNORE INTO relay_policy VALUES (1,?,?, -1,0)',c.starts,c.expires);
+   return this.policy();
+  });
+  if(p.starts!==c.starts||p.expires!==c.expires)return false;
+  if(!this.state().revoked&&await this.storage.getAlarm()!==p.expires)await this.storage.setAlarm(p.expires);
+  return true;
+ }
  async fetch(req){
   const c=config(this.env);if(!c)return json(503,{error:'pilot-unconfigured'});
   const u=new URL(req.url);
@@ -63,6 +86,11 @@ export class SyntheticRelay extends DurableObject {
   // Repeat authorization at the object boundary. No public access to object stubs.
   const producer=['/admit','/revoke'].includes(u.pathname);
   if(!await equalToken(authHeader(req),producer?c.producer:c.consumer))return json(401,{error:'unauthorized'});
+  // Revocation remains possible even if configuration has changed or expired.
+  if(u.pathname==='/revoke'&&req.method==='POST'){
+   this.revokeData();await this.storage.deleteAlarm();return json(200,{revoked:true});
+  }
+  if(!await this.bindPolicy(c))return json(409,{error:'session-policy-conflict'});
   if(u.pathname==='/admit'&&req.method==='POST'){
    // Accept only small generated fixtures, not arbitrary audience content.
    const length=Number(req.headers.get('Content-Length'));
@@ -79,8 +107,11 @@ export class SyntheticRelay extends DurableObject {
     if(Date.now()>=c.expires)return json(410,{error:'pilot-expired'});
     const prior=this.sql.exec('SELECT kind,seq FROM relay_admissions WHERE delivery_id=?',input.id).toArray()[0];
     if(prior)return prior.kind===input.type?json(200,{accepted:true,duplicate:true,streamId:s.epoch,sequence:prior.seq}):json(409,{error:'delivery-conflict'});
-    if(s.highest>=3600)return json(429,{error:'admission-budget-exhausted'});
-    if(s.highest-s.acked>=128)return json(409,{error:'backpressure'});
+    if(s.highest>=MAX_ADMISSIONS)return json(429,{error:'admission-budget-exhausted'});
+    if(s.highest-s.acked>=MAX_PENDING)return json(409,{error:'backpressure'});
+    const p=this.policy(),window=Math.floor((Date.now()-p.starts)/60000);
+    const count=p.rate_window===window?p.rate_count:0;
+    if(count>=MAX_PER_MINUTE)return json(429,{error:'admission-rate-limit'},{'Retry-After':String(Math.max(1,Math.ceil((p.starts+(window+1)*60000-Date.now())/1000)))});
     const seq=s.highest+1;
     const raw={platform:'simulator',sessionId:s.epoch,deliveryId:input.id,type:input.type,actor:'Fixture',lang:'ms-MY'};
     if(input.type==='comment')raw.text='Hai, synthetic sample '+seq;
@@ -88,6 +119,7 @@ export class SyntheticRelay extends DurableObject {
     this.sql.exec('INSERT INTO relay_frames VALUES (?,?)',seq,JSON.stringify(raw));
     this.sql.exec('INSERT INTO relay_admissions VALUES (?,?,?)',input.id,input.type,seq);
     this.sql.exec('UPDATE relay_state SET highest=? WHERE id=1',seq);
+    this.sql.exec('UPDATE relay_policy SET rate_window=?,rate_count=? WHERE id=1',window,count+1);
     return json(200,{accepted:true,streamId:s.epoch,sequence:seq});
    });
   }
@@ -106,10 +138,6 @@ export class SyntheticRelay extends DurableObject {
     const through=integer(u,'through');if(!Number.isSafeInteger(through)||through<0||through>s.offered)return json(400,{error:'invalid-ack'});
     if(through>s.acked){this.sql.exec('DELETE FROM relay_frames WHERE seq<=?',through);this.sql.exec('UPDATE relay_state SET acked=? WHERE id=1',through);}
     return json(200,{acknowledged:Math.max(s.acked,through)});
-   }
-   if(u.pathname==='/revoke'&&req.method==='POST'){
-    this.sql.exec('DELETE FROM relay_frames');this.sql.exec('DELETE FROM relay_admissions');this.sql.exec('UPDATE relay_state SET revoked=1,acked=highest,offered=highest WHERE id=1');
-    return json(200,{revoked:true});
    }
    return json(404,{error:'not-found'});
   });
