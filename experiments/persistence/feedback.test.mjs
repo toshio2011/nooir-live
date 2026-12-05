@@ -25,3 +25,15 @@ test('cancellation ignores late callback and cancels only once',async()=>{
 test('bounded feedback timeout cancels speech',async()=>{
  const m=setup();assert.equal(await speakFeedback({...m.args,timeoutMs:5}),'timeout');assert.equal(m.cancels,1);
 });
+
+test('Malay response chooses only a matching local Malay voice',async()=>{
+ const m=setup([{localService:true,lang:'en-US'},{localService:false,lang:'ms-MY'},{localService:true,lang:'ms-MY'}]);
+ const result=speakFeedback({...m.args,language:'ms-MY',text:'Tiga pengumuman belum dibaca.'});
+ assert.equal(m.spoken[0].lang,'ms-MY');assert.equal(m.spoken[0].voice.localService,true);
+ m.spoken[0].onend();assert.equal(await result,'completed-callback');
+});
+test('Malay response cannot silently fall back to English or remote Malay',async()=>{
+ const m=setup([{localService:true,lang:'en-US'},{localService:false,lang:'ms-MY'}]);
+ assert.equal(await speakFeedback({...m.args,language:'ms-MY'}),'no-local-voice');
+ assert.equal(m.spoken.length,0);
+});
