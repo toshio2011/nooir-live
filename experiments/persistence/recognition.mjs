@@ -2,6 +2,17 @@ import {parseCreatorCommand} from './commands.mjs';
 
 // Optional browser-local recognizer. A transcript is only a suggestion, never
 // a dispatch. Caller holds exclusive playback lock until recognition ends.
+function checkAvailability(Recognition,language,signal){
+ return new Promise(resolve=>{
+  let timer;
+  const done=value=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);resolve(value);};
+  const cancel=()=>done('cancelled');
+  if(signal.aborted){cancel();return;}
+  signal.addEventListener('abort',cancel,{once:true});
+  timer=setTimeout(()=>done('unavailable'),5000);
+  Promise.resolve().then(()=>Recognition.available({langs:[language],processLocally:true})).then(done,()=>done('unavailable'));
+ });
+}
 export async function captureCommand({Recognition,language,signal,onStatus=()=>{},timeoutMs=8000}){
  if(typeof Recognition!=='function'||!['en-US','ms-MY'].includes(language)||typeof Recognition.available!=='function')
   return {kind:'unsupported'};
@@ -12,7 +23,7 @@ export async function captureCommand({Recognition,language,signal,onStatus=()=>{
   if(!('processLocally' in recognition))return {kind:'unsupported'};
   recognition.processLocally=true;
   if(recognition.processLocally!==true)return {kind:'unsupported'};
-  const availability=await Recognition.available({langs:[language],processLocally:true});
+  const availability=await checkAvailability(Recognition,language,signal);
   if(signal.aborted)return {kind:'cancelled'};
   if(availability!=='available')return {kind:'language-unavailable'};
  }catch{return {kind:'unavailable'};}
