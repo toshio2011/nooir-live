@@ -92,8 +92,8 @@ export class SyntheticRelay extends DurableObject {
    });
   }
   return this.storage.transactionSync(()=>{
-   const s=this.state();if(s.revoked)return json(410,{error:'revoked'});
-   if(Date.now()>=c.expires)return json(410,{error:'pilot-expired'});
+   const s=this.state();if(s.revoked)return u.pathname==='/revoke'&&req.method==='POST'?json(200,{revoked:true}):json(410,{error:'revoked'});
+   if(u.pathname!=='/revoke'&&(Date.now()<c.starts||Date.now()>=c.expires))return json(410,{error:'pilot-outside-window'});
    if(u.pathname==='/frames'&&req.method==='GET'){
     const after=integer(u,'after');
     if(!Number.isSafeInteger(after)||after<0||after>s.highest||after>s.offered)return json(400,{error:'invalid-cursor'});
