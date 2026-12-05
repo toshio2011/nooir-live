@@ -13,14 +13,14 @@ export function estimatePilot({hours=4,pollSeconds=2,eventsPerSecond=.25,paralle
  const polls=idlePolls+events;
  const requests=Math.ceil((2*polls+3*events+10*parallelSessions)*overheadFactor);
  // Logical writes per delivery: insert, highest update, offered update,
- // delete, acked update. Multiply by two for internal metadata/index allowance.
- const rowsWritten=Math.ceil((10*events+10*parallelSessions)*overheadFactor);
+ // delete, acked update, admission receipt insert. Multiply by two for internal metadata/index allowance.
+ const rowsWritten=Math.ceil((12*events+10*parallelSessions)*overheadFactor);
  // Bound a scenario with a 32-row read page and cursor bookkeeping; actual
  // database/query metering must be observed on the target runtime.
  const rowsRead=Math.ceil((40*polls+10*events+10*parallelSessions)*overheadFactor);
  // Pessimistic resident allocation for the whole session; no claim of actual hibernation.
  const durationGBs=Math.ceil(seconds*.128*parallelSessions*overheadFactor);
- const storedBytes=parallelSessions*128*16000*2;
+ const storedBytes=parallelSessions*(128*16000+3600*256)*2;
  const estimated={requests,rowsRead,rowsWritten,durationGBs,storedBytes};
  const budget=Object.fromEntries(Object.entries(freeCaps).map(([k,v])=>[k,Math.floor(v*accountFraction)]));
  const exceeded=Object.keys(estimated).filter(k=>estimated[k]>budget[k]);
