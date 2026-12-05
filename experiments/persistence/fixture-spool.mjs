@@ -47,7 +47,7 @@ export function openFixtureSpool(path,{capacity=128}={}){
   function read(after){
    return transaction(()=>{
     const s=state();
-    if(!Number.isSafeInteger(after)||after<0||after>s.highest)return {status:400,error:'invalid-cursor'};
+    if(!Number.isSafeInteger(after)||after<0||after>s.highest||after>s.offered)return {status:400,error:'invalid-cursor'};
     if(after<s.acked)return {status:409,error:'replay-unavailable',acknowledged:s.acked,highest:s.highest};
     const frames=db.prepare('SELECT seq,raw FROM spool_frames WHERE seq>? ORDER BY seq LIMIT 32').all(after).map(r=>({streamId,sequence:r.seq,raw:JSON.parse(r.raw)}));
     if(frames.length)db.prepare('UPDATE spool_state SET offered=MAX(offered,?) WHERE id=1').run(frames.at(-1).sequence);
