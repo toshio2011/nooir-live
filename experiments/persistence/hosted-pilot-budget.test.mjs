@@ -4,7 +4,7 @@ import {estimatePilot} from './hosted-pilot-budget.mjs';
 test('four-hour modest synthetic session fits conservative allocated caps',()=>{
  const r=estimatePilot();
  assert.equal(r.events,3600);assert.equal(r.polls,10800);
- assert.equal(r.estimated.requests,38892);assert.equal(r.estimated.rowsWritten,43212);
+ assert.equal(r.estimated.requests,38892);assert.equal(r.estimated.rowsWritten,51852);
  assert.equal(r.withinPlanningBudget,true);assert.deepEqual(r.exceeded,[]);
 });
 test('higher event rate or simultaneous sessions exhaust planning budget',()=>{
