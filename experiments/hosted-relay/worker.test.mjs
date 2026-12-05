@@ -72,3 +72,17 @@ test('workerd: fail closed on invalid or expired pilot configuration',async t=>{
  const invalid=bindings({PILOT_ORIGIN:'http://bad.example'}),bad=start(invalid);t.after(()=>bad.dispose());
  assert.equal((await call(bad,invalid,'/frames?after=0')).status,503);
 });
+
+test('workerd: bounded capacity, pagination, and explicit retry after ACK',async t=>{
+ const {mf,b}=await fixture(t,{PILOT_EXPIRES:String(Date.now()+180000)});
+ for(let i=1;i<=128;i++)assert.equal((await admit(mf,b,'event-'+i)).status,200);
+ assert.equal((await admit(mf,b,'overflow')).status,409);
+ assert.equal((await (await admit(mf,b,'event-1')).json()).duplicate,true);
+ const first=await (await call(mf,b,'/frames?after=0')).json();
+ assert.equal(first.frames.length,32);assert.equal(first.highest,128);
+ assert.equal((await ack(mf,b,33)).status,400);
+ assert.equal((await ack(mf,b,32)).status,200);
+ assert.equal((await (await admit(mf,b,'overflow')).json()).sequence,129);
+ const next=await (await call(mf,b,'/frames?after=32')).json();
+ assert.deepEqual(next.frames.map(x=>x.sequence),Array.from({length:32},(_,i)=>33+i));
+});
