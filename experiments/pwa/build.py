@@ -43,7 +43,7 @@ if dist.exists():
     shutil.rmtree(dist)
 dist.mkdir()
 (dist / "vendor").mkdir()
-for name in ("integrated.mjs", "ledger.mjs", "playback.mjs", "normalize.mjs", "delivery.mjs", "replay.mjs", "commands.mjs", "recognition.mjs"):
+for name in ("integrated.mjs", "ledger.mjs", "playback.mjs", "normalize.mjs", "delivery.mjs", "replay.mjs", "commands.mjs", "recognition.mjs", "feedback.mjs"):
     shutil.copyfile(source / name, dist / name)
 shutil.copyfile(vendor / "dist/dexie.mjs", dist / "vendor/dexie.mjs")
 for name in ("LICENSE", "NOTICE"):
