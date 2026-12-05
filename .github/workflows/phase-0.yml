@@ -1,0 +1,66 @@
+name: Phase 0 feasibility checks
+on:
+  push:
+    branches: ['phase-0/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+# Push and pull-request checks for the same source branch share a slot.
+# A newer candidate supersedes in-flight checks; only completed exact-source
+# successes qualify for preview publication.
+concurrency:
+  group: phase-0-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  synthetic-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/browser-feasibility.test.mjs experiments/voices/benchmark.test.mjs experiments/voices/yati-adapter.test.mjs
+  persistence-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: experiments/persistence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
+  browser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/persistence
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/browser-tests
+      - run: python3 experiments/pwa/build.py
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
+        working-directory: experiments/browser-tests
+      - run: npm test
+        working-directory: experiments/browser-tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nooir-live-pwa-feasibility
+          path: experiments/pwa/dist/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nooir-live-ui-review
+          path: experiments/browser-tests/ui-review/
+          if-no-files-found: error
+          retention-days: 7

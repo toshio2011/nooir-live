@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nooir Live — creator dashboard</title>
+<style>
+:root{color-scheme:light dark;font:100%/1.55 system-ui,-apple-system,sans-serif;--bg:#f5f3f8;--panel:#fff;--soft:#f0eaf7;--ink:#242032;--muted:#625a70;--line:#d8d1e1;--accent:#674391;--on:#fff;--focus:#905617;--good:#236c53}
+@media(prefers-color-scheme:dark){:root{--bg:#17141e;--panel:#231f2d;--soft:#30263f;--ink:#f4eefb;--muted:#c4b8d3;--line:#54465f;--accent:#d6b5f8;--on:#271739;--focus:#ffd18a;--good:#9de2be}}
+*{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--accent);text-underline-offset:.18em}main,.header-inner{max-width:72rem;margin:auto;padding:clamp(1rem,3vw,2rem)}
+header{border-bottom:1px solid var(--line);background:var(--panel)}.header-inner{padding-block:1rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;justify-content:space-between}.brand{display:flex;align-items:center;gap:.7rem}.mark{background:#30263f;color:#dcc1f7;border-radius:1rem;width:3rem;height:3rem;display:grid;place-items:center;flex-shrink:0}.brand strong{font-size:1.15rem;letter-spacing:-.03em}.brand small{display:block;color:var(--muted)}nav{display:flex;flex-wrap:wrap;gap:.35rem}nav a{min-height:44px;display:inline-flex;align-items:center;padding:.5rem .75rem;border-radius:.6rem;font-weight:650;text-decoration:none}nav a:hover{background:var(--soft)}.skip{position:absolute;top:-6rem;left:1rem;z-index:10;background:var(--panel);padding:.7rem}.skip:focus{top:1rem}
+h1,h2,h3,p{margin-block:0 .8rem}h1{font-size:clamp(1.8rem,5vw,2.65rem);letter-spacing:-.045em;line-height:1.12}h2{font-size:1.35rem;letter-spacing:-.025em}h3{font-size:1rem}.eyebrow{font-size:.78rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}.subtle,.hint{color:var(--muted);font-size:.9rem}.badge{display:inline-block;background:var(--soft);color:var(--accent);font-size:.8rem;font-weight:750;padding:.3rem .65rem;border-radius:999px}
+section.panel,fieldset.panel,.hero{border:1px solid var(--line);background:var(--panel);border-radius:1.25rem;padding:clamp(1rem,3vw,1.5rem);min-width:0;margin:0 0 1rem}.hero{background:var(--panel);border-top:4px solid var(--accent)}.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:1rem 0}.stat{background:var(--soft);border-radius:.85rem;padding:.8rem;min-width:0;overflow-wrap:anywhere}.stat strong{display:block;font-size:clamp(1.4rem,4vw,2rem);line-height:1.1;font-variant-numeric:tabular-nums}.stat span{font-size:.82rem;color:var(--muted)}.state{border-left:3px solid var(--accent);padding:.65rem .85rem;background:var(--soft);border-radius:0 .65rem .65rem 0;font-size:.92rem;overflow-wrap:anywhere}.action-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch;margin:.75rem 0}.action-row>*{flex:1 1 10rem}.hero .action-row{margin-bottom:.5rem}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:1rem;align-items:start}.stack{min-width:0}.panel>p:last-child{margin-bottom:0}fieldset{border:1px solid var(--line);border-radius:.85rem;margin:1rem 0;padding:1rem;min-width:0}legend{font-weight:700;padding:0 .3rem}.panel>fieldset:last-child{margin-bottom:0}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.field-grid>div{min-width:0}
+button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(--ink)}button,select,input:not([type=checkbox]):not([type=range]){min-height:44px}button{font-weight:650;line-height:1.35;background:var(--soft);border:1px solid var(--line);border-radius:.72rem;padding:.65rem .85rem;margin:0;cursor:pointer;overflow-wrap:anywhere}button.primary{background:var(--accent);color:var(--on);border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}button:not(:disabled):hover{border-color:var(--accent)}select,input[type=text],textarea{background:var(--bg);border:1px solid var(--line);border-radius:.65rem;padding:.55rem .65rem;width:100%}textarea{min-height:8rem;resize:vertical}input[type=range]{width:100%;min-height:44px;accent-color:var(--accent);margin:0}input[type=checkbox]{width:1.2rem;height:1.2rem;accent-color:var(--accent);flex-shrink:0}label{display:block;margin:.6rem 0 .3rem;font-weight:600}label:has(input[type=checkbox]){display:flex;align-items:center;gap:.65rem;min-height:44px}summary{cursor:pointer;min-height:44px;display:list-item;padding:.6rem 0;font-weight:650;color:var(--accent)}details{margin-top:.7rem}#historyItems{list-style:none;padding:0;margin:.75rem 0}#historyItems li{padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}#historyItems:empty{display:none}#historyReceipts,#streamCounts,#voiceCapabilities{overflow-wrap:anywhere;color:var(--muted);font-size:.9rem}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.header-inner{gap:.45rem}.header-inner nav{width:100%}.field-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:380px){nav a{padding:.45rem .55rem;font-size:.9rem}.action-row>*{flex-basis:100%}.stat{padding:.7rem}}
+@media(forced-colors:active){button.primary{border:2px solid ButtonText}.stat,.state{border:1px solid CanvasText}}
+/* Route views use the same live DOM, so navigation never restarts collection. */
+.app-routed [hidden]{display:none!important}
+.app-routed .layout{display:block}
+.app-routed .stack{display:contents}
+.app-routed[data-page="activity"] .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+nav a[aria-current="page"]{background:var(--soft);color:var(--ink);box-shadow:inset 0 -3px var(--accent)}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .hero-top h1{font-size:1.4rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .hero-top .subtle{display:none}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero{padding:1rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.app-routed[data-page]:not([data-page="dashboard"]) .stat{padding:.45rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .stat strong{font-size:1.25rem}
+@media(max-width:760px){
+ .app-routed[data-page="activity"] .layout{display:block}
+ .app-routed[data-page]:not([data-page="dashboard"]) .hero .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .header-inner nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.2rem}
+ nav a{justify-content:center;text-align:center;padding:.5rem .2rem;font-size:.78rem;overflow-wrap:anywhere}
+}
+@media(max-width:360px){.header-inner nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+nav a{gap:.4rem}nav a svg{flex-shrink:0}
+#recentItems{list-style:none;padding:0;margin:.5rem 0}#recentItems li{display:flex;align-items:flex-start;gap:.7rem;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.event-marker{width:2rem;height:2rem;border-radius:.6rem;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-weight:700;flex-shrink:0}.event-body{min-width:0;flex:1}.event-body span{display:block}.event-state{font-size:.78rem;color:var(--muted);font-weight:600}.event-text{overflow-wrap:anywhere;white-space:pre-wrap}.section-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+@media(max-width:760px){nav a{flex-direction:column;gap:.15rem;min-height:54px}.hero-top .eyebrow{display:none}.hero-top .subtle{font-size:.85rem;margin-bottom:.2rem}.hero .stats{margin:.65rem 0}.hero .action-row{margin:.45rem 0}.hero .hint{font-size:.8rem}.hero-top h1{margin-bottom:.3rem}}
+/* Give the longer navigation label room without shrinking the text. */
+@media(max-width:760px){.header-inner nav{grid-template-columns:minmax(0,.86fr) minmax(0,1fr) minmax(0,1.28fr) minmax(0,1.05fr) minmax(0,.78fr)}nav a span{white-space:normal;overflow-wrap:normal;hyphens:none}}
+@media(max-width:360px){.header-inner nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:761px){.app-routed[data-page="dashboard"] .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<script type="importmap">{"imports":{"dexie":"./node_modules/dexie/dist/dexie.mjs"}}</script></head>
+<body><a class="skip" href="#main">Skip to main content</a>
+<header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 11v6M8.5 7v14M14 3v22M19.5 7v14M25 11v6"/></svg></span><div><strong>Nooir Live</strong><small>Creator companion</small></div></div><nav aria-label="Main navigation"><a href="#dashboard" data-route="dashboard"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Home</span></a><a href="#activity" data-route="activity"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>Activity</span></a><a href="#assistant" data-route="assistant"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8"/></svg><span>Assistant</span></a><a href="#settings" data-route="settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a><a href="#help" data-route="help"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17h.01"/></svg><span>Help</span></a></nav></div></header>
+<main id="main" tabindex="-1">
+<section class="hero" id="dashboard" aria-labelledby="dashboard-title"><div class="hero-top"><div><p class="eyebrow">Creator dashboard</p><h1 id="dashboard-title">Your LIVE, heard.</h1><p class="subtle">Listen to audience interactions, at your own pace.</p></div><span class="badge">Simulator · No LIVE connection</span></div>
+<p id="sessionLabel" class="subtle">Original speech samples</p>
+<div class="stats" aria-hidden="true"><div class="stat"><strong id="statPending">–</strong><span>Pending</span></div><div class="stat"><strong id="statSpeaking">–</strong><span>Speaking</span></div><div class="stat"><strong id="statCompleted">–</strong><span>Completed</span></div><div class="stat"><strong id="statTotal">–</strong><span>Total</span></div></div>
+<p id="counts" class="sr-only">Opening storage…</p><p id="status" class="state" role="status">Checking capabilities…</p>
+<label><input id="continuous" type="checkbox"> Keep listening when the queue is empty</label>
+<div class="action-row"><button id="start" class="primary" disabled>Start or resume listening</button><button id="pause" disabled>Pause listening</button></div>
+
+<p class="hint">Pause speech without stopping collection. Completion callbacks do not prove audible speech.</p></section>
+<div class="layout"><div class="stack">
+
+<section class="panel" data-view="dashboard activity" id="activity" aria-labelledby="activity-heading"><p class="eyebrow">Session</p><h2 id="activity-heading">Audience activity</h2><p class="subtle">Practice with simulated comments, gifts and follows. Data stays in this browser.</p>
+<label for="queueMode">Simulator queue</label><select id="queueMode"><option value="samples">Original speech samples</option><option value="stream">Ordered LIVE simulation</option></select>
+
+<fieldset data-queue="samples"><legend>Simulate audience interactions</legend>
+<div class="action-row"><button id="add" class="primary" disabled>Add six sample interactions</button>
+<button id="addEnglish" disabled>Add English sample</button>
+<button id="addMalay" disabled>Add Malay sample</button>
+</div></fieldset>
+<button id="refresh" disabled>Refresh queue counts</button>
+
+<fieldset data-queue="stream"><legend>Ordered LIVE simulation (no network connection)</legend>
+<p id="streamCounts">Select Ordered LIVE simulation to use these controls.</p>
+<p id="streamStatus" role="status"></p>
+<div class="action-row" data-advanced><button id="receiveNext" disabled>Receive next simulated event</button>
+<button id="simulateGap" disabled>Simulate missing delivery</button>
+<button id="replayGap" disabled>Replay missing deliveries</button>
+</div><label for="collectionLimit">Automatic collection batch</label><select id="collectionLimit"><option value="12">12 deliveries</option><option value="60">60 deliveries</option></select>
+<div class="action-row"><button id="collectStart" class="primary" disabled>Start simulated collection</button><button id="collectStop" disabled>Stop simulated collection</button></div>
+<p id="collectionStatus" role="status">Collection stopped.</p>
+<p>Collection generates one synthetic delivery per second while this page is active, up to the selected batch. Speech pause does not stop collection. A reload stops automatic collection; saved deliveries remain. Background timing is not guaranteed.</p>
+</fieldset>
+
+</section>
+<section class="panel" id="recent" data-view="dashboard" aria-labelledby="recent-heading"><div class="section-head"><h2 id="recent-heading">Recent interactions</h2><a href="#activity">View activity</a></div><p class="subtle" id="recentStatus">No interactions loaded.</p><ul id="recentItems" aria-label="Recent speech queue interactions"></ul><button id="recentRefresh" disabled>Refresh recent interactions</button></section>
+<section class="panel" data-view="settings" id="voice-settings" aria-labelledby="voice-heading"><p class="eyebrow">Preferences</p><h2 id="voice-heading">Voice &amp; playback</h2><p id="voiceCapabilities">Checking local voices…</p>
+<label for="voice">Local voice</label><select id="voice"><option value="">Automatic language match</option></select>
+<label for="rate">Speech speed</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1">
+<label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".5" max="2" step=".1" value="1">
+<label><input id="adaptive" type="checkbox"> Adaptive speed (optional)</label>
+<label for="maxRate">Maximum adaptive speed</label><input id="maxRate" type="range" min="1" max="2.5" step=".1" value="1.8">
+<label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
+
+<p class="hint">One tab can own speech. Start recovers interrupted items; they may repeat. Reload requires an explicit restart. Continuous listening waits for new interactions while the page is active.</p></section>
+</div><div class="stack"><section class="panel" data-view="assistant" id="assistant" aria-labelledby="command-heading"><p class="eyebrow">Assistant</p><h2 id="command-heading">Creator commands</h2>
+<p>Type a command in English or Malay, or try the optional local microphone experiment below. Audience messages cannot activate these controls.</p>
+<form id="commandForm"><label for="responseLanguage">Command response language</label><select id="responseLanguage"><option value="en-US">English</option><option value="ms-MY" lang="ms">Bahasa Melayu</option></select><label for="commandText">Your command</label><input id="commandText" maxlength="160" autocomplete="off" type="text">
+<button id="commandSubmit" class="primary" type="submit" disabled>Run creator command</button></form>
+<p id="commandStatus" role="status">Ready for a typed command after storage opens.</p>
+<div class="action-row"><button id="feedbackRead" disabled>Read command response aloud</button><button id="feedbackStop" disabled>Stop command response</button></div>
+<p id="feedbackStatus" role="status">Spoken feedback is optional.</p>
+<p>Reads the latest command response using a matching local voice in the language selected when the command was submitted, only while audience playback and microphone capture are stopped. Does not mark any audience interaction as completed. If a matching local voice is missing, the text response remains available. Screen reader feedback remains available through the text status.</p>
+<fieldset><legend>Optional microphone command experiment</legend>
+<p>Use only on a separate test device, not during an actual LIVE. Pause speech first. Local recognition requires a supported browser and an installed language pack; this app never switches to cloud recognition or downloads a pack. Speech recognition is not automatic command execution.</p>
+<label><input id="micConsent" type="checkbox"> I agree to use the microphone for a one-command local recognition test.</label>
+<label for="micLanguage">Recognition language</label><select id="micLanguage"><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select>
+<div class="action-row"><button id="micStart" disabled>Speak one command</button><button id="micCancel" disabled>Cancel microphone test</button></div>
+<p id="micStatus" role="status">Checking local recognition support.</p>
+<p>When a supported command is recognized, review the command field above and press Run creator command to apply it. The app stores no recording or transcript in history.</p></fieldset>
+<details><summary>Supported command examples</summary><p>Pause reading / <span lang="ms">Berhenti baca</span>; Resume reading / <span lang="ms">Sambung baca</span>; Faster / <span lang="ms">Laju sikit</span>; Slower / <span lang="ms">Perlahan sikit</span>; Volume up / <span lang="ms">Kuat sikit</span>; Volume down / <span lang="ms">Volume turun</span>; Pending / <span lang="ms">Berapa komen belum baca</span>; Status / <span lang="ms">Status bacaan</span>; Help / <span lang="ms">Bantuan</span>.</p></details>
+</section>
+<section class="panel" data-view="activity" id="history" aria-labelledby="history-heading"><p class="eyebrow">Activity log</p><h2 id="history-heading">Interaction history</h2>
+<p>Local speech queue history for the selected simulator. Completed means a speech completion callback, not verified audible output. Refresh to see current states; history never starts speech.</p>
+<label for="historyFilter">Playback status</label><select id="historyFilter"><option value="all">All interactions</option><option value="pending">Pending</option><option value="speaking">Speaking</option><option value="announced">Completed callback</option></select>
+<div class="action-row"><button id="historyRefresh" disabled>Refresh interaction history</button>
+<button id="historyOlder" disabled>Show older interactions</button></div>
+<p id="historyStatus" role="status">History not loaded.</p>
+<ul id="historyItems" aria-label="Interaction history entries"></ul>
+<h3>Delivery accounting</h3><p id="historyReceipts">Select Ordered LIVE simulation to inspect delivery receipts.</p>
+</section>
+</div></div><section class="panel" data-view="help" id="help" aria-labelledby="diagnostics-heading"><p class="eyebrow">Support</p><h2 id="diagnostics-heading">Device test report</h2>
+<p>Run a listening test, switch apps or lock the screen, then return. Record whether you actually heard the speech. Reports contain capabilities, counts and recent lifecycle events, not comment text or account details.</p>
+<label for="heard">Was speech audible?</label><select id="heard"><option value="not-tested">Not tested</option><option value="yes">Yes</option><option value="partly">Partly</option><option value="no">No</option></select>
+<div class="action-row"><button id="report">Generate test report</button><button id="copyReport" disabled>Copy report</button></div><p id="reportStatus" role="status"></p>
+<label for="reportText">Test report (review before sharing)</label><textarea id="reportText" rows="8" readonly style="width:100%;box-sizing:border-box;font:inherit"></textarea></section>
+<script type="module" src="./integrated.mjs"></script></main></body></html>

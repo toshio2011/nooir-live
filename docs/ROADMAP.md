@@ -1,14 +1,45 @@
 # Roadmap and acceptance gates
 
-All phases pending as of 2026-12-04. Priorities are proposed; do not claim tests passed without evidence.
+Phase 0 is in progress; issue #1 and draft PR #2 track evidence. This ten-phase revision reconciles the expanded research brief with earlier planning. Existing browser experiment preserved; narrow prototypes now cover parts of Phases 1–3 and 5, but no phase acceptance gate has been signed off. Accessibility, security, reliability and testing apply continuously, not just at release. A failed experiment can yield a documented unsupported capability and a safe fallback; never claim a pass without evidence.
 
-0. Feasibility: validate free TikTok connector, hosting, foreground local TTS, PWA installation, background audio, same-phone streaming and microphone conflicts on iOS and Android. Record versions, limitations and test evidence; separate-device fallback. No paid service commitments.
-1. Core web prototype: normalized events, persistent queue, comments/gifts/follows, simulator, speech controls, accessible mobile dashboard. Real LIVE on second device is gate.
-2. Installable PWA and accessibility: manifest/icons, safe service worker, offline simulator, update/recovery, iOS VoiceOver and Android TalkBack manual journeys; equally supported normal browser. No store distribution.
-3. Voice assistant and background experiments: English/Malay commands, push-to-talk, confirmations, optional wake word, media controls, desktop PiP; same-phone only if real LIVE remains intact.
-4. Interaction center and analytics: event/action rules, soundboard, goals, leaderboards, history/export, polls, giveaways/timers and accessible alerts.
-5. Multi-platform: YouTube, Twitch, Kick, then simultaneous streams; investigate additional platforms separately.
-6. Personal stable/beta: long-session tests, privacy/license review, volunteer accessibility testing, setup docs, verified web deployment. Native apps only if a proven critical web limitation warrants reconsideration.
+| Phase | Scope | Acceptance gate |
+|---|---|---|
+| 0 Research & architecture | Upstream and competitor audit, terms/licenses, hosting, LIVE and TTS experiments, mobile/PWA feasibility, accessibility, privacy and risks | Reviewed evidence for six POCs in FEASIBILITY_MATRIX.md; decide supported baseline/fallback, record blockers; no unverified dependency adoption |
+| 1 Accessible foundation | Installable PWA, responsive navigation, simulator/demo, event normalization, IndexedDB/settings, durable event ledger/queue skeleton | Offline simulator and safe updates; keyboard and VoiceOver/TalkBack basic journeys; 10k synthetic events accounted for |
+| 2 LIVE connection | Selected permitted adapter, relay, session and reconnect/backoff, status, explicit sequence gaps | Authorized real LIVE events observed and compared with known events; no lost received events silently; recovery and quota evidence |
+| 3 Core TTS | System voices, persistent queue, comments/gifts/follows, templates, adaptive rate, pitch/volume, optional filters, replay and accessible settings | Real LIVE on second device; all received eligible interactions accounted for; pause/collect, resume, failure/retry and crash recovery |
+| 4 Mobile/background | Single-phone experiments, compact controls, Media Session/PiP where supported, wake lock, Bluetooth and performance | iOS/Android independently tested with actual LIVE; no disruption to host audio; publish limitations and fallback |
+| 5 AI voices/multilingual | Local neural models, optional offline voice packs, Malay/English/rojak pronunciation, language switching and device-adaptive fallback | Pinned license review; mobile latency/memory/battery and listener evidence; no mandatory downloads or paid APIs |
+| 6 Voice commands & accessibility | Optional recognition, Malay/English commands, confirmation, hands-free control, screen reader coordination | Commands cannot execute from chat; audio self-trigger and mic coexistence tested; independent manual alternative and blind-user feedback |
+| 7 Audience interaction | Declarative rules, sounds, alerts, goals, leaderboards, polls/games and overlays | Rules sandboxed, tested; core speech queue and accessibility regressions prevented |
+| 8 Analytics/extensions/platforms | Local history, export and summaries, safe plugin design, YouTube/Twitch/Kick, multistream; native companion only if justified and approved | Separate and combined connector tests; safe extensibility, privacy/export and platform capability matrix |
+| 9 Public release readiness | Security, licenses, performance, accessibility, real hardware, guides and deployment review | Four-hour sessions, independent blind-user journeys, license/security gates, verified support matrix and explicit release approval |
+
+A personal-use preview can be considered after Phase 3 passes; later phases are not prerequisites for basic listening. Phase 0 may contain narrow experiments that inform later gates without implementing those phases.
+
+## Phase 5 expansion — Nooir Voice Studio (planned 2026-12-05)
+
+Keep Nooir Voice within this repository as a modular extension of the existing speech package, with a standalone accessible web/PWA route that works without a LIVE connection. Preserve the existing phase order and Phase 3 personal-preview gate; advanced voices must not delay core listening. No separate repository or native app required.
+
+| Milestone | Scope and acceptance gate |
+|---|---|
+| 5A Shared voice engine | Provider-neutral speech interface, capability detection, cancellation/completion/error semantics, native TTS fallback; maintain durable queue accounting and host audio. Existing system voice pitch/rate/volume and event-specific settings remain available. |
+| 5B Neural voice library | Evaluate existing engines (VoxCPM2, Kokoro, Qwen3-TTS, Chatterbox and browser/ONNX/WASM implementations as appropriate). Review pinned code, model-weight and voice-data licenses separately; benchmark before selecting. Optional voice packs; no mandatory model downloads. |
+| 5C Voice customization | Accessible Voice Studio with editable name, base voice, pitch, rate, supported style/emotion, sample text and preview; disclose unsupported controls instead of silently ignoring them. Save local presets and assign per event type. |
+| 5D Original AI voice design | Text-description-to-voice where supported, multiple previews, save a stable reproducible voice identity/reference, no training from scratch required. Include English, Malay and rojak test samples; do not promise accent quality before listener evaluation. |
+| 5E Consent-based voice cloning | Record/upload a short authorized sample, preview and save privately; explicit informed consent, purpose limitation, deletion and revocation of stored samples/profiles; safeguards against impersonation and unauthorized cloning. No public clone sharing by default. |
+| 5F Presets and standalone TTS | Versioned import/export, language and pronunciation dictionary, event-specific mapping, independent text-to-speech page and audio export where the provider permits it. Validate untrusted imports, exclude raw voice recordings and credentials from default exports, offer keyboard/screen-reader access. |
+| 5G Offline and community experiments | Device-adaptive local generation, optional offline packs and storage controls; community sharing of original, redistributable voices only after moderation, provenance, license and privacy review. No public sharing service, paid API or GPU hosting without explicit approval. |
+
+### Phase 5 release and feasibility requirements
+
+- Web/PWA first: iPhone/iPad Safari and Android Chrome/PWA are equal priorities; desktop also tested. Compare native speech, local AI and optional explicitly approved remote providers. Browser acceleration, offline inference, background playback and single-phone operation are feasibility claims only until verified on real hardware.
+- Free-first and local-first. No compulsory account, paid API, cloud GPU, model download or voice upload. Remote speech/voice creation requires informed opt-in and disclosure of text/sample transfer, retention and cost. Native speech always remains available when supported.
+- Measure cold/warm time to first audio, sustained real-time factor, queue lag, memory, model download/storage size, battery, thermal behavior, failures/cancellation and audio focus on representative devices. Define acceptance budgets from evidence before enabling neural LIVE speech; fallback visibly and accessibly when unsupported or too slow. Never mark an unspoken event announced or silently drop events.
+- Verify Malay/English mixed sentences, Malaysian pronunciation, usernames, gifts and code-switching with listener feedback. Preserve voice consistency across previews and repeated utterances. Provider capability and language support must be verified rather than assumed.
+- VoiceOver, TalkBack, keyboard and desktop screen-reader journeys for create, preview, save, assign, import/export and delete. Accessible status, recording consent and errors; coordinate preview and application speech with assistive technology. No microphone required for customization or AI design.
+- Test private voice assets, consent workflow, deletion, malformed presets, untrusted chat text, provider outages and native fallback. Keep personal samples out of GitHub, logs and fixtures; do not deploy public voice sharing until safeguards are reviewed.
+- Keep reusable interfaces independent of LIVE event types so a future Nooir Hub integration is possible; no changes to other repositories are part of this roadmap.
 
 ## Test requirements
 - 10,000 simulated events: all eligible received events accounted for; no intentional loss; duplicate IDs not double-enqueued; identical comments with distinct IDs preserved.
@@ -21,4 +52,7 @@ All phases pending as of 2026-12-04. Priorities are proposed; do not claim tests
 - Security: no secret leakage, cross-session access, unsafe HTML, or unauthorized microphone use.
 - Publish test evidence, known limitations and supported platform matrix; separate simulated, automated and real-device results.
 
-Next action: Phase 0 proof of concept, then core simulator and queue tests before building advanced UI.
+Next action: verify the integrated ordered-event simulator, obtain actual phone preview and authorized LIVE evidence, then proceed through the remaining Phase 0–3 acceptance gates. Advanced Voice Studio does not block personal-use listening.
+
+## Evidence checkpoint — 5 December 2026
+Baseline 65/65 automated cases passed at 2894690e16f5faef7a00e0901e3dbaddca984f7b ([CI 47473064030](https://github.com/toshio2011/nooir-live/actions/runs/47473064030)). No gate closed: 0 requires real connector/phone/voice/host evidence; 1 requires actual install, VoiceOver/TalkBack and safe update evidence; 2 requires authorized LIVE and transport/hosting validation; 3 requires actual LIVE listening on a second device. 4 pending real mobile; 5 benchmark and injected Yati adapter contracts only, license and runtime gates remain; 6 automated accessibility foundation, no recognition implemented; 7–9 planned. Voice Studio 5A–5G remain in roadmap, not prerequisites to Phase 3. No whole-project percentage claimed. Current integration adds ordered simulated receipt/replay controls and shared playback in the PWA, with distinct original-sample and ordered-session queues. New case pending CI (66 authored). No automatic continuous arrivals, real network replay or deployed site. Manual preview workflow remains pinned to the older verified candidate; do not silently change or deploy it. A future upgrade needs explicit testing of database schema v1 to v3 and service-worker updates on the published origin; older app may be unable to reopen newer database schema, so do not assume safe downgrade.

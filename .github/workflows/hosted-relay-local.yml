@@ -1,0 +1,67 @@
+name: Hosted relay local runtime checks
+on:
+  push:
+    branches: ['phase-0/**']
+    paths: ['experiments/hosted-relay/**', 'experiments/persistence/fixture-client.mjs', 'experiments/persistence/ledger.mjs', 'experiments/persistence/replay.mjs', 'experiments/persistence/delivery.mjs', 'experiments/persistence/normalize.mjs', 'experiments/persistence/package.json', 'experiments/browser-tests/package.json', '.github/workflows/hosted-relay-local.yml']
+  pull_request:
+    branches: [main]
+    paths: ['experiments/hosted-relay/**', 'experiments/persistence/fixture-client.mjs', 'experiments/persistence/ledger.mjs', 'experiments/persistence/replay.mjs', 'experiments/persistence/delivery.mjs', 'experiments/persistence/normalize.mjs', 'experiments/persistence/package.json', 'experiments/browser-tests/package.json', '.github/workflows/hosted-relay-local.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hosted-relay-local-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  local-workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: experiments/hosted-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify reviewed lockfile
+        run: echo 'ecfaa15a9905d58f64d495f970be46cb1c22e22febe93857fca6281585c51827  package-lock.json' | sha256sum -c -
+      - run: npm test
+      - name: Capture local test dependency evidence
+        run: |
+          npm ls --all --json > dependency-tree.json
+          audit_status=0
+          npm audit --audit-level=high --json > dependency-audit.json || audit_status=$?
+          printf '%s\n' "$audit_status" > dependency-audit-exit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hosted-relay-dependency-evidence
+          path: |
+            experiments/hosted-relay/package-lock.json
+            experiments/hosted-relay/dependency-tree.json
+            experiments/hosted-relay/dependency-audit.json
+            experiments/hosted-relay/dependency-audit-exit.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require high-severity audit gate
+        run: |
+          test "$(cat dependency-audit-exit.txt)" = 0
+          node -e 'const r=require("./dependency-audit.json"); if(r.error || !r.metadata || r.metadata.vulnerabilities.high || r.metadata.vulnerabilities.critical) process.exit(1)'
+  hosted-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/hosted-relay
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/persistence
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/browser-tests
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: experiments/browser-tests
+      - run: node --test hosted-browser.test.mjs
+        working-directory: experiments/hosted-relay

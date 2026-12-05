@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nooir Live — browser feasibility</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#30263f">
+<style>
+:root{color-scheme:light dark;font:100%/1.55 system-ui,sans-serif}
+body{max-width:42rem;margin:auto;padding:1rem}
+fieldset{margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:.5rem}
+label{display:block;margin-top:.75rem}button,select,input{font:inherit;min-height:44px;max-width:100%}
+button{margin:.25rem .25rem .25rem 0;padding:.4rem .8rem}
+:focus-visible{outline:3px solid #d17a24;outline-offset:3px}
+#log{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head>
+<body>
+<a href="#main">Skip to main content</a>
+<main id="main">
+<h1>Nooir Live — browser feasibility</h1>
+<p>Simulated events only. No LIVE connection, microphone recording, or analytics. Keep volume comfortable. Speech starts only after a button is pressed.</p>
+<p id="capabilities"></p>
+<fieldset><legend>Speech controls</legend>
+<label for="voice">Voice (local voices only)</label><select id="voice"><option value="">Automatic device voice</option></select>
+<label for="rate">Speech rate</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1" aria-describedby="rateValue"><output id="rateValue" for="rate">1.0×</output>
+<label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".5" max="2" step=".1" value="1">
+<label><input id="adaptive" type="checkbox"> Adaptive speed (optional)</label>
+<label for="maxRate">Maximum adaptive speed</label><input id="maxRate" type="range" min="1" max="2.5" step=".1" value="1.8">
+<label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
+<button id="english">Add English sample</button><button id="malay">Add Malay sample</button><button id="burst">Add six simulated interactions</button>
+<button id="start">Start or resume speech</button><button id="pause">Pause speech</button><button id="repeat">Replay last completed announcement</button>
+</fieldset>
+<h2>Queue status</h2><p id="status" role="status" aria-live="polite">Ready.</p><p id="counts"></p>
+<h2>Device lifecycle log</h2><p>Switch apps or lock the screen while speech is running, then return and inspect the log. An end callback is not proof the sound was audible.</p>
+<button id="copy">Copy test report</button><p id="copyStatus" role="status"></p><pre id="log"></pre>
+<h2>Installation</h2><p>On iPhone or iPad, open Safari's Share menu and choose Add to Home Screen. On Android, check the browser menu for Install app or Add to Home Screen. This experiment needs HTTPS or localhost; installation is not yet verified. The normal browser view also works.</p>
+</main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const synth=window.speechSynthesis;
+let queue=[], done=0, last=null, running=false, current=null, generation=0, serial=0;
+const log=[];
+function record(message){log.push(new Date().toISOString()+" "+message);el("log").textContent=log.join("\n");}
+function render(){el("counts").textContent="Pending: "+queue.length+"; completed callbacks: "+done+"; playback: "+(running?"enabled":"paused");}
+function status(message){el("status").textContent=message;record(message);render();}
+function voices(){return synth?synth.getVoices().filter(v=>v.localService):[];}
+function loadVoices(){const select=el("voice"),old=select.value;select.replaceChildren(new Option("Automatic local voice",""));for(const v of voices()){select.add(new Option(v.name+" ("+v.lang+")",v.voiceURI));}if(Array.from(select.options).some(o=>o.value===old))select.value=old;}
+function add(text,lang){queue.push({id:++serial,text,lang});render();}
+function effectiveRate(){const base=Number(el("rate").value);if(!el("adaptive").checked)return base;const factor=queue.length<=5?1:queue.length<=15?1.25:queue.length<=30?1.5:1.8;return Math.min(Math.max(base,Number(el("maxRate").value)),base*factor);}
+function pump(){
+ if(!running||current||!queue.length||!synth)return;
+ const item=queue[0], available=voices(), selected=el("voice").value;
+ const voice=available.find(v=>v.voiceURI===selected)||available.find(v=>v.lang.toLowerCase().startsWith(item.lang.split("-")[0]))||available.find(v=>v.default)||available[0];
+ if(!voice){running=false;status("No reported local voice available. Queue retained; try installing a device voice.");return;}
+ const token=++generation,u=new SpeechSynthesisUtterance(item.text);current=u;u.voice=voice;u.lang=voice.lang;u.rate=effectiveRate();u.pitch=Number(el("pitch").value);u.volume=Number(el("volume").value);
+ u.onstart=()=>{if(token===generation&&current===u)record("Speech started #"+item.id+" ("+voice.lang+")");};
+ u.onend=()=>{if(token!==generation||current!==u)return;++generation;current=null;queue.shift();done++;last=item;record("Speech completed callback #"+item.id);render();if(queue.length)pump();else status("Queue complete.");};
+ u.onerror=e=>{if(token!==generation||current!==u)return;++generation;current=null;running=false;status("Speech error: "+e.error+". Item retained; press resume to retry.");};
+ record("Speech requested #"+item.id+" at "+u.rate.toFixed(2)+"x");
+ try{synth.speak(u);}catch(e){if(token!==generation||current!==u)return;++generation;current=null;running=false;status("Speech failed. Item retained.");}
+}
+el("english").onclick=()=>{add("Aina says, what are you reading today?","en-US");pump();};
+el("malay").onclick=()=>{add("Terima kasih Mira kerana menghantar lima bunga ros.","ms-MY");pump();};
+el("burst").onclick=()=>{for(const [text,lang] of [["Aina says hello.","en-US"],["Mira menghantar lima bunga ros.","ms-MY"],["Farah started following.","en-US"],["Amir bertanya, buku apa itu?","ms-MY"],["Aina says hello.","en-US"],["Thank you for following, Lee.","en-US"]])add(text,lang);pump();};
+el("start").onclick=()=>{if(!synth){status("Speech synthesis unavailable.");return;}running=true;status("Playback enabled.");pump();};
+el("pause").onclick=()=>{running=false;++generation;current=null;if(synth)synth.cancel();status("Paused. Unfinished item retained for replay.");};
+el("repeat").onclick=()=>{if(!last){status("No completed announcement to replay.");return;}add(last.text,last.lang);pump();};
+el("rate").oninput=()=>{el("rateValue").value=Number(el("rate").value).toFixed(1)+"×";};
+document.addEventListener("visibilitychange",()=>record("Visibility: "+document.visibilityState));
+window.addEventListener("pagehide",()=>record("Page hidden/unloading"));
+window.addEventListener("pageshow",()=>record("Page shown"));
+window.addEventListener("online",()=>record("Network online"));window.addEventListener("offline",()=>record("Network offline"));
+el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("capabilities").textContent+"\n"+el("counts").textContent+"\n"+log.join("\n"));el("copyStatus").textContent="Report copied.";}catch{el("copyStatus").textContent="Copy unavailable. Select the log manually.";}}
+el("capabilities").textContent="Speech synthesis: "+Boolean(synth)+"; recognition API detected (not activated): "+Boolean(window.SpeechRecognition||window.webkitSpeechRecognition)+"; secure context: "+window.isSecureContext+"; standalone: "+(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true)+"; service worker: "+("serviceWorker" in navigator);
+if(synth){loadVoices();synth.addEventListener("voiceschanged",loadVoices);}
+if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("./sw.js").then(()=>record("Service worker registered")).catch(()=>record("Service worker registration failed"));
+render();record("Experiment ready. Queue is in memory only; reload loses it. Production persistence is Phase 1.");
+</script>
+</body></html>
