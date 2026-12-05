@@ -21,6 +21,7 @@ export function createRelayPoller({pull,onStatus=()=>{},wait=waitForPoll,idleMs=
   try{
    while(!signal.aborted){
     report('connecting',{committed});
+    if(signal.aborted)break;
     const request=new AbortController();
     const cancel=()=>request.abort(signal.reason);
     signal.addEventListener('abort',cancel,{once:true});
