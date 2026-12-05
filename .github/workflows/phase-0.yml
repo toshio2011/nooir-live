@@ -6,6 +6,12 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Push and pull-request checks for the same source branch share a slot.
+# A newer candidate supersedes in-flight checks; only completed exact-source
+# successes qualify for preview publication.
+concurrency:
+  group: phase-0-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   synthetic-regression:
     runs-on: ubuntu-latest
