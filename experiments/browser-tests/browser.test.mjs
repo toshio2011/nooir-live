@@ -387,3 +387,35 @@ test('Chromium: continuous listening resumes for newly committed cross-tab deliv
  await expected(collector,'#counts',/Pending: 0; Speaking: 0; Completed: 3; Total: 3/);
  assert.equal(await listener.evaluate(()=>window.__testSpeech.length),2);
 });
+
+test('Chromium: packaged history renders literal text, filters states and isolates simulator queues',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.evaluate(async()=>{
+  const {createLedger}=await import('/demo/ledger.mjs');
+  const l=createLedger('nooir-integrated-feasibility-v1');
+  try{for(let i=0;i<21;i++)await l.receive({sessionId:'demo',eventId:'history-'+i,text:'<b>literal '+i+'</b>'});}finally{l.db.close();}
+ });
+ await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await expected(page,'#historyStatus',/20 interactions shown/);
+ assert.equal(await page.locator('#historyItems li').count(),20);
+ assert.equal(await page.locator('#historyItems b').count(),0);
+ assert.ok((await page.locator('#historyItems').textContent()).includes('<b>literal 20</b>'));
+ await page.getByRole('button',{name:'Show older interactions'}).click();
+ await expected(page,'#historyStatus',/1 interactions shown/);
+ await page.getByLabel('Playback status').selectOption('announced');
+ await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await expected(page,'#historyStatus',/0 interactions shown/);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await page.getByLabel('Playback status').selectOption('all');
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(page,'#streamCounts',/Committed: 1/);
+ await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await expected(page,'#historyReceipts',/Unique delivery receipts: 1; Stored: 1/);
+ assert.equal(await page.locator('#historyItems li').count(),1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
+ await page.reload();await expected(page,'#status',/Ready/);
+ await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await expected(page,'#historyStatus',/20 interactions shown/);
+});
