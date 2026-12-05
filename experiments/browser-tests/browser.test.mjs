@@ -469,8 +469,9 @@ test('Chromium: local microphone preview requires consent, excludes playback, an
   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:Recognition});
  });
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await showPanel(page,'Assistant');
  assert.equal(await page.getByRole('button',{name:'Speak one command'}).isDisabled(),true);
- await showPanel(page,'Assistant');await page.getByLabel('I agree to use the microphone for a one-command local recognition test.').check();
+ await page.getByLabel('I agree to use the microphone for a one-command local recognition test.').check();
  await showPanel(page,'Assistant');await page.getByRole('button',{name:'Speak one command'}).click();
  await page.waitForFunction(()=>!!window.__recognizer);
  assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
