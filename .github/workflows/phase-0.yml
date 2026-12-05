@@ -52,3 +52,9 @@ jobs:
           path: experiments/pwa/dist/
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nooir-live-ui-review
+          path: experiments/browser-tests/ui-review/
+          if-no-files-found: error
+          retention-days: 7
