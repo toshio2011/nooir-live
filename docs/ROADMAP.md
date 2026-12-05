@@ -17,6 +17,30 @@ Phase 0 is in progress; issue #1 and draft PR #2 track evidence. This ten-phase 
 
 A personal-use preview can be considered after Phase 3 passes; later phases are not prerequisites for basic listening. Phase 0 may contain narrow experiments that inform later gates without implementing those phases.
 
+## Phase 5 expansion — Nooir Voice Studio (planned 2026-12-05)
+
+Keep Nooir Voice within this repository as a modular extension of the existing speech package, with a standalone accessible web/PWA route that works without a LIVE connection. Preserve the existing phase order and Phase 3 personal-preview gate; advanced voices must not delay core listening. No separate repository or native app required.
+
+| Milestone | Scope and acceptance gate |
+|---|---|
+| 5A Shared voice engine | Provider-neutral speech interface, capability detection, cancellation/completion/error semantics, native TTS fallback; maintain durable queue accounting and host audio. Existing system voice pitch/rate/volume and event-specific settings remain available. |
+| 5B Neural voice library | Evaluate existing engines (VoxCPM2, Kokoro, Qwen3-TTS, Chatterbox and browser/ONNX/WASM implementations as appropriate). Review pinned code, model-weight and voice-data licenses separately; benchmark before selecting. Optional voice packs; no mandatory model downloads. |
+| 5C Voice customization | Accessible Voice Studio with editable name, base voice, pitch, rate, supported style/emotion, sample text and preview; disclose unsupported controls instead of silently ignoring them. Save local presets and assign per event type. |
+| 5D Original AI voice design | Text-description-to-voice where supported, multiple previews, save a stable reproducible voice identity/reference, no training from scratch required. Include English, Malay and rojak test samples; do not promise accent quality before listener evaluation. |
+| 5E Consent-based voice cloning | Record/upload a short authorized sample, preview and save privately; explicit informed consent, purpose limitation, deletion and revocation of stored samples/profiles; safeguards against impersonation and unauthorized cloning. No public clone sharing by default. |
+| 5F Presets and standalone TTS | Versioned import/export, language and pronunciation dictionary, event-specific mapping, independent text-to-speech page and audio export where the provider permits it. Validate untrusted imports, exclude raw voice recordings and credentials from default exports, offer keyboard/screen-reader access. |
+| 5G Offline and community experiments | Device-adaptive local generation, optional offline packs and storage controls; community sharing of original, redistributable voices only after moderation, provenance, license and privacy review. No public sharing service, paid API or GPU hosting without explicit approval. |
+
+### Phase 5 release and feasibility requirements
+
+- Web/PWA first: iPhone/iPad Safari and Android Chrome/PWA are equal priorities; desktop also tested. Compare native speech, local AI and optional explicitly approved remote providers. Browser acceleration, offline inference, background playback and single-phone operation are feasibility claims only until verified on real hardware.
+- Free-first and local-first. No compulsory account, paid API, cloud GPU, model download or voice upload. Remote speech/voice creation requires informed opt-in and disclosure of text/sample transfer, retention and cost. Native speech always remains available when supported.
+- Measure cold/warm time to first audio, sustained real-time factor, queue lag, memory, model download/storage size, battery, thermal behavior, failures/cancellation and audio focus on representative devices. Define acceptance budgets from evidence before enabling neural LIVE speech; fallback visibly and accessibly when unsupported or too slow. Never mark an unspoken event announced or silently drop events.
+- Verify Malay/English mixed sentences, Malaysian pronunciation, usernames, gifts and code-switching with listener feedback. Preserve voice consistency across previews and repeated utterances. Provider capability and language support must be verified rather than assumed.
+- VoiceOver, TalkBack, keyboard and desktop screen-reader journeys for create, preview, save, assign, import/export and delete. Accessible status, recording consent and errors; coordinate preview and application speech with assistive technology. No microphone required for customization or AI design.
+- Test private voice assets, consent workflow, deletion, malformed presets, untrusted chat text, provider outages and native fallback. Keep personal samples out of GitHub, logs and fixtures; do not deploy public voice sharing until safeguards are reviewed.
+- Keep reusable interfaces independent of LIVE event types so a future Nooir Hub integration is possible; no changes to other repositories are part of this roadmap.
+
 ## Test requirements
 - 10,000 simulated events: all eligible received events accounted for; no intentional loss; duplicate IDs not double-enqueued; identical comments with distinct IDs preserved.
 - Gift streak quantity, fair priority, speech error/retry, pause/collect, queue drain, restart and connection loss, explicit gap warning and storage failure.
