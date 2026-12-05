@@ -2,7 +2,8 @@ import {createServer} from 'node:http';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 // Local-only transport experiment. No platform connector, public server,
 // credentials, or durable gateway storage. One synthetic stream per instance.
-export async function startFixtureRelay({capacity=128,streamId='fixture-'+randomUUID()}={}){
+export async function startFixtureRelay({capacity=128,streamId='fixture-'+randomUUID(),browserOrigin=null}={}){
+ if(browserOrigin!==null){const u=new URL(browserOrigin);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.origin!==browserOrigin)throw new TypeError('Exact loopback browser origin required');}
  if(!Number.isSafeInteger(capacity)||capacity<1||capacity>10000)throw new TypeError('Invalid capacity');
  const token=randomBytes(32).toString('hex'),frames=[];
  let highest=0,acknowledged=0,offered=0;
@@ -25,6 +26,16 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-'+random
   return supplied.length===expected.length&&timingSafeEqual(supplied,expected);
  }
  const server=createServer((req,res)=>{
+  const origin=req.headers.origin;
+  if(origin!==undefined){
+   if(!browserOrigin||origin!==browserOrigin){send(res,403,{error:'origin-rejected'});return;}
+   res.setHeader('Access-Control-Allow-Origin',browserOrigin);
+   res.setHeader('Vary','Origin');
+   if(req.method==='OPTIONS'){
+    if(!['GET','POST'].includes(req.headers['access-control-request-method'])||String(req.headers['access-control-request-headers']||'').toLowerCase()!=='authorization'){send(res,403,{error:'preflight-rejected'});return;}
+    res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Authorization','Cache-Control':'no-store'});res.end();return;
+   }
+  }
   if(!auth(req)){send(res,401,{error:'unauthorized'});return;}
   const url=new URL(req.url,'http://127.0.0.1');
   const integer=name=>{const value=url.searchParams.get(name);return value!==null&&/^\d+$/.test(value)?Number(value):NaN;};
@@ -48,27 +59,5 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-'+random
  const base='http://127.0.0.1:'+server.address().port;
  return {base,token,streamId,publish,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})};
 }
-// Only acknowledge a contiguous frame once browser receipt has committed.
-// Caller persists its ledger and supplies the stable stream epoch. No retries
-// or upstream claims; a failed request is visible and can be retried explicitly.
-export async function pullFixture({relay,ledger,receiveFrame,streamStatus,streamId=relay.streamId}){
- const headers={Authorization:'Bearer '+relay.token};
- const cursor=(await streamStatus(ledger,streamId)).committed;
- const response=await fetch(relay.base+'/frames?after='+cursor,{headers});
- if(!response.ok)return {kind:'transport-error',status:response.status};
- const body=await response.json();
- if(body.streamId!==streamId||!Array.isArray(body.frames))return {kind:'invalid-epoch'};
- let committed=cursor;
- for(const frame of body.frames){
-  if(frame.streamId!==streamId||frame.sequence!==committed+1)return {kind:'gap',committed};
-  const result=await receiveFrame(ledger,frame);
-  if(!result.acknowledge)return {kind:'receipt-blocked',committed};
-  committed=result.committed;
- }
- // Re-send the cursor ACK even if the preceding ACK response was lost.
- if(committed>body.acknowledged){
-  const ack=await fetch(relay.base+'/ack?through='+committed,{method:'POST',headers});
-  if(!ack.ok)return {kind:'ack-error',committed};
- }
- return {kind:'received',committed,count:body.frames.length};
-}
+
+export {pullFixture} from './fixture-client.mjs';
