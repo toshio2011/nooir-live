@@ -19,6 +19,7 @@ test('file spool preserves epoch, unacknowledged frames and offered cursor acros
   assert.equal(s.publish(raw(1)).sequence,1);assert.equal(s.publish(raw(2)).sequence,2);
   assert.deepEqual(s.publish(raw(3)),{accepted:false,reason:'backpressure'});
   assert.equal(s.acknowledge(2).status,400);
+  assert.equal(s.read(1).status,400,'cannot skip an unoffered sequence');
   assert.equal(s.read(0).frames.length,2);
  }finally{s.close();}
  s=openFixtureSpool(path,{capacity:2});
