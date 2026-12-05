@@ -33,7 +33,7 @@ export async function receiveFrame(ledger,{streamId,sequence,raw}={}){
   }
   const receipt=await commitDelivery(ledger,prepared);
   // Conflicting identity requires explicit intervention, not a successful ACK.
-  if(!receipt.recorded||receipt.kind==='delivery-conflict'||receipt.kind==='streak-conflict'){
+  if(!receipt.recorded||receipt.kind==='delivery-conflict'||receipt.kind==='streak-conflict'||receipt.originalKind==='streak-conflict'){
    current.conflicts++;await streams.put(current);return response('delivery-blocked',{disposition:receipt.kind});
   }
   await frames.add({streamId,sequence,digest:prepared.digest,disposition:receipt.kind});
