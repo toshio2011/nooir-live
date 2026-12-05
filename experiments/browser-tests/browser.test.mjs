@@ -725,6 +725,10 @@ test('Chromium: standalone local harness receives real HTTP interactions while l
  await page.getByRole('button',{name:'Pause listening'}).click();await expected(page,'#speech',/Listening paused/);
  await page.getByRole('button',{name:'Generate one interaction'}).click();
  await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0/);
+ // Actual browser network loss, not a mock result. Restore within retry budget.
+ await context.setOffline(true);await expected(page,'#connection',/Retrying connection/);
+ await context.setOffline(false);await expected(page,'#connection',/Connected · stored through 2/);
+ await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0/);
  await page.getByRole('button',{name:'Disconnect relay'}).click();await expected(page,'#connection',/Disconnected/);
  await page.reload();await expected(page,'#connection',/Disconnected/);
  await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0/);
