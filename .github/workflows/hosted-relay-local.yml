@@ -1,0 +1,27 @@
+name: Hosted relay local runtime checks
+on:
+  push:
+    branches: ['phase-0/**']
+    paths: ['experiments/hosted-relay/**', '.github/workflows/hosted-relay-local.yml']
+  pull_request:
+    branches: [main]
+    paths: ['experiments/hosted-relay/**', '.github/workflows/hosted-relay-local.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hosted-relay-local-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  local-workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: experiments/hosted-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
