@@ -49,6 +49,7 @@ function controls(){
  $('refresh').disabled=!ready;
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
  $('pause').disabled=!run||run.paused;
+ $('continuous').disabled=!!run;
 }
 async function refresh(){
  const version=++refreshVersion;
@@ -199,9 +200,25 @@ $('add').onclick=()=>addSamples([['Aina says hello.','en-US'],['Mira menghantar 
 $('addEnglish').onclick=()=>addSamples([['Hello, thank you for joining.','en-US']]);
 $('addMalay').onclick=()=>addSamples([['Selamat datang, terima kasih sebab singgah.','ms-MY']]);
 $('refresh').onclick=()=>{void refresh();void refreshStream();};
+// Poll the durable queue while empty, including commits from another tab.
+// No signal can be lost between a claim and a notification. The timer is
+// bounded and abortable; suspended browser execution is not guaranteed.
+function waitForWork(signal){
+ return new Promise(resolve=>{
+  if(signal.aborted){resolve();return;}
+  let timer;
+  const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve();};
+  timer=setTimeout(done,1000);
+  signal.addEventListener('abort',done,{once:true});
+ });
+}
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth||streamBusy)return;
- player=createPlayback({ledger,session,speak,onStatus:()=>{void refresh();}});
+ player=createPlayback({ledger,session,speak,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
+  if(state==='waiting')status('Listening. Waiting for new interactions.');
+  if(state==='listening')status('Listening.');
+  void refresh();
+ }});
  const token={paused:false};run=token;controls();
  try{
   await locks.request(lockName(),{ifAvailable:true},async lock=>{
@@ -217,7 +234,9 @@ $('start').onclick=async()=>{
  }catch(e){status('Cannot start listening: '+(e.name||'Error'));}
  finally{if(run===token)run=null;controls();await refresh();}
 };
-$('pause').onclick=()=>{if(!run)return;run.paused=true;controls();void player?.pause();};
+function pauseListening(){if(!run)return;run.paused=true;controls();void player?.pause();}
+$('pause').onclick=pauseListening;
+window.addEventListener('pagehide',pauseListening);
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
  await ledger.db.open();ready=true; $('queueMode').value='samples';await refresh();controls();
