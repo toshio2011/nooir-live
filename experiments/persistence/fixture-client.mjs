@@ -8,22 +8,37 @@ export async function pullFixture({relay,ledger,receiveFrame,streamStatus,stream
  if(typeof relay.token!=='string'||!/^[a-f0-9]{64}$/.test(relay.token))throw new TypeError('Invalid fixture capability');
  const headers={Authorization:'Bearer '+relay.token};
  const cursor=(await streamStatus(ledger,streamId)).committed;
- const response=await fetch(relay.base+'/frames?after='+cursor,{headers,signal,cache:'no-store',redirect:'error',credentials:'omit'});
+ // Keep network errors distinct from storage errors; only the former are retryable.
+ const request=async(path,method='GET')=>{
+  try{return await fetch(endpoint.origin+path,{method,headers,signal,cache:'no-store',redirect:'error',credentials:'omit'});}
+  catch(error){if(signal?.aborted)throw error;return null;}
+ };
+ const response=await request('/frames?after='+cursor);
+ if(!response)return {kind:'network-error'};
  if(!response.ok)return {kind:'transport-error',status:response.status};
- const body=await response.json();
+ let body;
+ try{body=await response.json();}catch(error){if(signal?.aborted)throw error;return {kind:'invalid-batch'};}
+ if(!body||typeof body!=='object')return {kind:'invalid-batch'};
  if(body.streamId!==streamId)return {kind:'invalid-epoch'};
  if(!Array.isArray(body.frames)||body.frames.length>32||!Number.isSafeInteger(body.highest)||!Number.isSafeInteger(body.acknowledged)||body.acknowledged<0||body.acknowledged>cursor||body.highest<cursor||body.highest<body.acknowledged)return {kind:'invalid-batch'};
+ if(body.frames.length===0&&body.highest>cursor)return {kind:'gap',committed:cursor};
  let committed=cursor;
  for(const frame of body.frames){
+  if(signal?.aborted)throw signal.reason;
   if(!frame||frame.streamId!==streamId||frame.sequence!==committed+1||frame.sequence>body.highest)return {kind:'gap',committed};
   const result=await receiveFrame(ledger,frame);
-  if(!result.acknowledge)return {kind:'receipt-blocked',committed};
+  if(!result.acknowledge||result.committed!==frame.sequence)return {kind:'receipt-blocked',committed};
   committed=result.committed;
  }
  // Re-send the cursor ACK even if the preceding ACK response was lost.
  if(committed>body.acknowledged){
-  const ack=await fetch(relay.base+'/ack?through='+committed,{method:'POST',headers,signal,cache:'no-store',redirect:'error',credentials:'omit'});
-  if(!ack.ok)return {kind:'ack-error',committed};
+  if(signal?.aborted)throw signal.reason;
+  const ack=await request('/ack?through='+committed,'POST');
+  if(!ack)return {kind:'network-error',committed};
+  if(!ack.ok)return {kind:'ack-error',status:ack.status,committed};
+  let receipt;
+  try{receipt=await ack.json();}catch(error){if(signal?.aborted)throw error;return {kind:'invalid-ack',committed};}
+  if(receipt?.acknowledged!==committed)return {kind:'invalid-ack',committed};
  }
  return {kind:'received',committed,count:body.frames.length};
 }
