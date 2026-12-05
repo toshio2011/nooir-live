@@ -20,7 +20,8 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-const pwaAssets=['index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+const pwaAssets=['normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -292,4 +293,35 @@ test('Chromium: missing Malay local voice retains interaction and permits explic
  assert.equal(await page.evaluate(()=>window.__testSpeech[1].voice.voiceURI),'en');
  await page.evaluate(()=>window.__testSpeech[1].onend());
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 2; Total: 2/);
+});
+
+test('Chromium: packaged ordered simulation detects gap, survives reload and collects while paused',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');
+ await expected(page,'#status',/Ready/);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await expected(page,'#streamCounts',/Committed: 0/);
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(page,'#streamCounts',/Committed: 1; Highest seen: 1; Replay needed: no; Receipts: 1/);
+ await page.getByRole('button',{name:'Simulate missing delivery'}).click();
+ await expected(page,'#streamCounts',/Committed: 1; Highest seen: 3; Replay needed: yes/);
+ await page.reload();await expected(page,'#status',/Ready/);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await expected(page,'#streamCounts',/Committed: 1; Highest seen: 3; Replay needed: yes/);
+ await page.getByRole('button',{name:'Replay missing deliveries'}).click();
+ await expected(page,'#streamCounts',/Committed: 3; Highest seen: 3; Replay needed: no; Receipts: 3; Open gift streaks: 0/);
+ await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0; Total: 2/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ await page.getByRole('button',{name:'Pause listening'}).click();
+ await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0; Total: 2/);
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(page,'#counts',/Pending: 3; Speaking: 0; Completed: 0; Total: 3/);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();
+ for(let i=2;i<=4;i++){await waitSpeech(page,i);await page.evaluate(()=>window.__testSpeech.at(-1).onend());}
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 3; Total: 3/);
+ await expected(page,'#status',/Queue drained/);
+ await page.getByLabel('Simulator queue').selectOption('samples');
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 0; Total: 0/);
 });
