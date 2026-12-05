@@ -21,7 +21,7 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs','relay-poller.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
 const pwaAssets=['feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
@@ -665,4 +665,47 @@ test('Chromium: actual browser HTTP relay commits native IndexedDB before acknow
  const rejected=await fetch(relay.base+'/frames?after=3',{headers:{Authorization:'Bearer '+relay.token,Origin:'http://127.0.0.1:1'}});
  assert.equal(rejected.status,403);
  const idle=await pull();assert.deepEqual(idle.result,{kind:'received',committed:3,count:0});
+});
+
+test('Chromium: polling controller receives successive real HTTP batches without restarting playback or losing durable receipts',async t=>{
+ const relay=await startFixtureRelay({capacity:2,browserOrigin:origin});t.after(()=>relay.close());
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.goto(origin+demoPath);await expected(page,'#status',/Ready/);
+ const connection={base:relay.base,token:relay.token,streamId:relay.streamId};
+ await page.evaluate(async connection=>{
+  const {createLedger}=await import('./ledger.mjs');
+  const {receiveFrame,streamStatus}=await import('./replay.mjs');
+  const {pullFixture}=await import('./fixture-client.mjs');
+  const {createRelayPoller}=await import('./relay-poller.mjs');
+  const ledger=createLedger('poll-browser-relay-test');
+  const states=[];
+  // Inject one transient failure, then use actual browser HTTP throughout.
+  let first=true;
+  const poller=createRelayPoller({idleMs:30,baseMs:10,maxMs:40,timeoutMs:5000,
+   pull:signal=>{if(first){first=false;return Promise.resolve({kind:'network-error'});}return pullFixture({relay:connection,ledger,receiveFrame,streamStatus,signal});},
+   onStatus:state=>{states.push(state);if(states.length>100)states.shift();}
+  });
+  window.__relayTest={ledger,states,poller};
+  void poller.start();
+ },connection);
+ await page.waitForFunction(()=>window.__relayTest.states.some(s=>s.state==='retrying'));
+ const raw=i=>({platform:'simulator',sessionId:'poll-browser',deliveryId:'p'+i,type:'comment',actor:'Aina',text:'Sample '+i});
+ relay.publish(raw(1));relay.publish(raw(2));
+ await page.waitForFunction(()=>window.__relayTest.states.some(s=>s.state==='connected'&&s.committed===2));
+ assert.equal(relay.publish(raw(3)).accepted,true);
+ await page.waitForFunction(()=>window.__relayTest.states.some(s=>s.state==='connected'&&s.committed===3));
+ const result=await page.evaluate(async()=>{
+  const {ledger,states,poller}=window.__relayTest;
+  const outcome=await poller.stop();
+  const counts=await ledger.counts(JSON.stringify(['simulator','poll-browser']));
+  ledger.db.close();
+  return {outcome,counts,state:states.at(-1).state};
+ });
+ assert.deepEqual(result,{outcome:'stopped',counts:{pending:3,speaking:0,announced:0,total:3},state:'stopped'});
+ assert.equal(relay.publish(raw(4)).accepted,true);
+ // A stopped client must not fetch or acknowledge subsequent frames.
+ await page.waitForTimeout(100);
+ const pending=await (await fetch(relay.base+'/frames?after=3',{headers:{Authorization:'Bearer '+relay.token}})).json();
+ assert.equal(pending.acknowledged,3);assert.equal(pending.frames.length,1);
 });
