@@ -13,7 +13,7 @@ const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
-let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='';
+let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='',lastResponseLanguage='en-US';
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
 const diagnosticLog=[];
@@ -57,6 +57,7 @@ function controls(){
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
  $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback;
+ $('responseLanguage').disabled=commandBusy||!!mic||!!feedback;
  $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||commandBusy||!lastCommandResponse;
  $('feedbackStop').disabled=!feedback||feedback.signal.aborted;
  $('commandText').disabled=!!mic;
@@ -289,30 +290,37 @@ $('start').onclick=async()=>{
 function pauseListening(){if(!run)return;run.paused=true;controls();void player?.pause();}
 $('pause').onclick=pauseListening;
 window.addEventListener('pagehide',pauseListening);
-function adjust(id,delta,label){
+function adjust(id,delta,label,language){
  const input=$(id);
  const value=Math.round(Math.min(Number(input.max),Math.max(Number(input.min),Number(input.value)+delta))*10)/10;
  input.value=String(value);
- return label+': '+value.toFixed(1)+'. Applies to the next announcement.';
+ return label+': '+value.toFixed(1)+(language==='ms-MY'?'. Digunakan pada pengumuman seterusnya.':'. Applies to the next announcement.');
 }
-const dispatchCommand=createCommandDispatcher({
- pause:()=>{if($('pause').disabled)return 'Listening is not active or already pausing.';pauseListening();return 'Pause requested. Collection is unchanged.';},
- resume:()=>{if($('start').disabled)return 'Start unavailable. Check listening status.';$('start').click();return 'Start requested. Check listening status.';},
- faster:()=>adjust('rate',0.1,'Speech speed'),
- slower:()=>adjust('rate',-0.1,'Speech speed'),
- louder:()=>adjust('volume',0.1,'Volume'),
- quieter:()=>adjust('volume',-0.1,'Volume'),
- pending:async()=>{const selected=session,c=await ledger.counts(selected);return 'Queued announcements (all eligible interaction types): '+c.pending+' pending, '+c.speaking+' speaking, '+c.announced+' completed callbacks.';},
- status:()=> $('status').textContent+' '+$('collectionStatus').textContent,
- help:()=> 'Pause reading, resume reading, faster, slower, volume up, volume down, pending, status, help. Malay alternatives: berhenti baca, sambung baca, laju sikit, perlahan sikit, kuat sikit, volume turun, berapa belum baca, status bacaan, bantuan.'
-});
+function commandDispatcher(language){
+ const reply=(en,ms)=>language==='ms-MY'?ms:en;
+ return createCommandDispatcher({
+ pause:()=>{if($('pause').disabled)return reply('Listening is not active or already pausing.','Bacaan tidak aktif atau sedang dijeda.');pauseListening();return reply('Pause requested. Collection is unchanged.','Permintaan jeda dihantar. Pengumpulan interaksi tidak berubah.');},
+ resume:()=>{if($('start').disabled)return reply('Start unavailable. Check listening status.','Bacaan tidak dapat dimulakan. Semak status bacaan.');$('start').click();return reply('Start requested. Check listening status.','Permintaan mula dihantar. Semak status bacaan.');},
+ faster:()=>adjust('rate',0.1,reply('Speech speed','Kelajuan bacaan'),language),
+ slower:()=>adjust('rate',-0.1,reply('Speech speed','Kelajuan bacaan'),language),
+ louder:()=>adjust('volume',0.1,reply('Volume','Kelantangan suara'),language),
+ quieter:()=>adjust('volume',-0.1,reply('Volume','Kelantangan suara'),language),
+ pending:async()=>{const selected=session,c=await ledger.counts(selected);return reply('Queued announcements (all eligible interaction types): '+c.pending+' pending, '+c.speaking+' speaking, '+c.announced+' completed callbacks.','Pengumuman dalam giliran (semua jenis interaksi yang layak): '+c.pending+' belum dibaca, '+c.speaking+' sedang dibaca, '+c.announced+' menerima isyarat selesai.');},
+ status:()=>reply($('status').textContent+' '+$('collectionStatus').textContent,
+  (run?(run.paused?'Bacaan sedang dijeda.':'Sesi bacaan aktif.'): 'Sesi bacaan tidak aktif.')+' '+(collection?(collection.stopped?'Pengumpulan sedang dihentikan.':'Pengumpulan simulasi aktif.'):'Pengumpulan automatik tidak aktif.')+' Semak status terperinci pada skrin.'),
+ help:()=>reply('Pause reading, resume reading, faster, slower, volume up, volume down, pending, status, help. Malay alternatives: berhenti baca, sambung baca, laju sikit, perlahan sikit, kuat sikit, volume turun, berapa belum baca, status bacaan, bantuan.','Arahan yang tersedia: berhenti baca, sambung baca, laju sikit, perlahan sikit, kuat sikit, volume turun, berapa belum baca, status bacaan dan bantuan.')
+ });
+}
 $('commandForm').onsubmit=async event=>{
  event.preventDefault();
  if(!ready||commandBusy||mic||feedback)return;
  commandBusy=true;controls();
  try{
-  const result=await dispatchCommand({source:'creator-manual',text:$('commandText').value});
-  lastCommandResponse=result.ok?result.message:result.reason==='unknown-command'?'Command not recognized. Try Help. No action taken.':'Command unavailable or failed. Check status.';
+  const language=$('responseLanguage').value==='ms-MY'?'ms-MY':'en-US';
+  const result=await commandDispatcher(language)({source:'creator-manual',text:$('commandText').value});
+  lastResponseLanguage=language;
+  lastCommandResponse=result.ok?result.message:result.reason==='unknown-command'?(language==='ms-MY'?'Arahan tidak dikenali. Cuba Bantuan. Tiada tindakan diambil.':'Command not recognized. Try Help. No action taken.'):(language==='ms-MY'?'Arahan tidak tersedia atau gagal. Semak status.':'Command unavailable or failed. Check status.');
+  $('commandStatus').lang=language;
   $('commandStatus').textContent=lastCommandResponse;
  }finally{commandBusy=false;controls();}
 };
@@ -330,12 +338,12 @@ $('feedbackRead').onclick=async()=>{
    if(!lock){outcome='owned';return;}
    if(controller.signal.aborted){outcome='cancelled';return;}
    $('feedbackStatus').textContent='Reading command response.';
-   outcome=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:lastCommandResponse,signal:controller.signal,rate:Number($('rate').value),volume:Number($('volume').value)});
+   outcome=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:lastCommandResponse,signal:controller.signal,language:lastResponseLanguage,rate:Number($('rate').value),volume:Number($('volume').value)});
   });
  }catch{outcome='speech-error';}
  finally{
   if(feedback===controller)feedback=null;
-  const messages={'owned':'Another tab owns speech. Pause it first.','completed-callback':'Response speech completion callback received.','no-local-voice':'No local English voice available. Read the text response.','cancelled':'Response stopped.','timeout':'Response timed out.','speech-error':'Response speech failed.','unavailable':'Spoken response unavailable.'};
+  const messages={'owned':'Another tab owns speech. Pause it first.','completed-callback':'Response speech completion callback received.','no-local-voice':'No matching local voice available. Read the text response.','cancelled':'Response stopped.','timeout':'Response timed out.','speech-error':'Response speech failed.','unavailable':'Spoken response unavailable.'};
   $('feedbackStatus').textContent=messages[outcome]||'Response stopped.';
   controls();
  }
