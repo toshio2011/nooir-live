@@ -13,8 +13,8 @@ export function estimatePilot({hours=4,pollSeconds=2,eventsPerSecond=.25,paralle
  const polls=idlePolls+events;
  const requests=Math.ceil((2*polls+3*events+10*parallelSessions)*overheadFactor);
  // Logical writes per delivery: insert, highest update, offered update,
- // delete, acked update, admission receipt insert. Multiply by two for internal metadata/index allowance.
- const rowsWritten=Math.ceil((12*events+10*parallelSessions)*overheadFactor);
+ // delete, acked update, admission receipt insert, rate counter update and expiry receipt deletion. Multiply by two for internal metadata/index allowance.
+ const rowsWritten=Math.ceil((16*events+10*parallelSessions)*overheadFactor);
  // Bound a scenario with a 32-row read page and cursor bookkeeping; actual
  // database/query metering must be observed on the target runtime.
  const rowsRead=Math.ceil((40*polls+10*events+10*parallelSessions)*overheadFactor);
