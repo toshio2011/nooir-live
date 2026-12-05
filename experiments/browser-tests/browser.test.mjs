@@ -351,3 +351,39 @@ test('Chromium: bounded automatic collection continues independently of speech p
  await expected(page,'#streamCounts',new RegExp(before.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&')));
  await expected(page,'#collectionStatus',/Collection stopped/);
 });
+
+test('Chromium: continuous listening resumes for newly committed cross-tab deliveries and releases ownership on idle pause', {timeout:30000},async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const listener=await context.newPage(),collector=await context.newPage();
+ for(const page of [listener,collector]){
+  await page.goto(origin+'/demo/index.html');
+  await expected(page,'#status',/Ready/);
+  await page.getByLabel('Simulator queue').selectOption('stream');
+ }
+ await listener.getByLabel('Keep listening when the queue is empty').check();
+ await listener.getByRole('button',{name:'Start or resume listening'}).click();
+ await expected(listener,'#status',/Waiting for new interactions/);
+ await collector.getByRole('button',{name:'Start or resume listening'}).click();
+ await expected(collector,'#status',/Another tab is listening/);
+ await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await waitSpeech(listener,1);
+ await listener.evaluate(()=>window.__testSpeech.at(-1).onend());
+ await expected(listener,'#counts',/Pending: 0; Speaking: 0; Completed: 1; Total: 1/);
+ await expected(listener,'#status',/Waiting for new interactions/);
+ await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(collector,'#streamCounts',/Committed: 2/);
+ await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await waitSpeech(listener,2);
+ await listener.evaluate(()=>window.__testSpeech.at(-1).onend());
+ await expected(listener,'#status',/Waiting for new interactions/);
+ await listener.getByRole('button',{name:'Pause listening'}).click();
+ await expected(listener,'#status',/Paused/);
+ await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(collector,'#counts',/Pending: 1; Speaking: 0; Completed: 2; Total: 3/);
+ await collector.getByRole('button',{name:'Start or resume listening'}).click();
+ await waitSpeech(collector,1);
+ await collector.evaluate(()=>window.__testSpeech.at(-1).onend());
+ await expected(collector,'#counts',/Pending: 0; Speaking: 0; Completed: 3; Total: 3/);
+ assert.equal(await listener.evaluate(()=>window.__testSpeech.length),2);
+});
