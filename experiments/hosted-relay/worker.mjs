@@ -28,16 +28,16 @@ export default {
  async fetch(req,env){
   const c=config(env);if(!c)return json(503,{error:'pilot-unconfigured'});
   const u=new URL(req.url),origin=req.headers.get('Origin');
-  if(!['/admit','/frames','/ack','/revoke'].includes(u.pathname))return json(404,{error:'not-found'});
+  if(!['/admit','/session','/frames','/ack','/revoke'].includes(u.pathname))return json(404,{error:'not-found'});
   if(u.pathname!=='/revoke'&&(Date.now()<c.starts||Date.now()>=c.expires))return json(410,{error:'pilot-outside-window'});
   const producer=['/admit','/revoke'].includes(u.pathname);
   if(producer&&origin!==null||!producer&&origin!==c.origin)return json(403,{error:'origin-rejected'});
   const headers=producer?{}:cors(c);
   if(req.method==='OPTIONS'&&!producer){
-   if(req.headers.get('Access-Control-Request-Method')!==(u.pathname==='/frames'?'GET':'POST')||req.headers.get('Access-Control-Request-Headers')?.toLowerCase()!=='authorization')return json(403,{error:'preflight-rejected'},headers);
+   if(req.headers.get('Access-Control-Request-Method')!==(['/session','/frames'].includes(u.pathname)?'GET':'POST')||req.headers.get('Access-Control-Request-Headers')?.toLowerCase()!=='authorization')return json(403,{error:'preflight-rejected'},headers);
    return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Authorization','Cache-Control':'no-store'}});
   }
-  const allowedMethod=u.pathname==='/frames'?'GET':'POST';
+  const allowedMethod=['/session','/frames'].includes(u.pathname)?'GET':'POST';
   if(req.method!==allowedMethod)return json(405,{error:'method-not-allowed'},headers);
   if(!await equalToken(authHeader(req),producer?c.producer:c.consumer))return json(401,{error:'unauthorized'},headers);
   try{
@@ -126,6 +126,7 @@ export class SyntheticRelay extends DurableObject {
   return this.storage.transactionSync(()=>{
    const s=this.state();if(s.revoked)return u.pathname==='/revoke'&&req.method==='POST'?json(200,{revoked:true}):json(410,{error:'revoked'});
    if(u.pathname!=='/revoke'&&(Date.now()<c.starts||Date.now()>=c.expires))return json(410,{error:'pilot-outside-window'});
+   if(u.pathname==='/session'&&req.method==='GET')return json(200,{schema:1,kind:'synthetic-pilot',streamId:s.epoch,expires:this.policy().expires});
    if(u.pathname==='/frames'&&req.method==='GET'){
     const after=integer(u,'after');
     if(!Number.isSafeInteger(after)||after<0||after>s.highest||after>s.offered)return json(400,{error:'invalid-cursor'});

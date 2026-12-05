@@ -14,7 +14,7 @@ function bindings(overrides={}){
  return {PILOT_SESSION:'synthetic-test',PILOT_PRODUCER:randomBytes(32).toString('hex'),PILOT_CONSUMER:randomBytes(32).toString('hex'),PILOT_ORIGIN:origin,PILOT_STARTS:String(now-1000),PILOT_EXPIRES:String(now+60000),...overrides};
 }
 function start(b,persist){
- return new Miniflare({modules:true,scriptPath:fileURLToPath(new URL('./worker.mjs',import.meta.url)),compatibilityDate:'2026-07-30',bindings:b,durableObjects:{RELAY:{className:'SyntheticRelay',useSQLite:true}},...(persist?{durableObjectsPersist:persist}:{})});
+ return new Miniflare({cf:false,modules:true,scriptPath:fileURLToPath(new URL('./worker.mjs',import.meta.url)),compatibilityDate:'2026-07-30',bindings:b,durableObjects:{RELAY:{className:'SyntheticRelay',useSQLite:true}},...(persist?{durableObjectsPersist:persist}:{})});
 }
 async function fixture(t,overrides={}){
  const b=bindings(overrides),mf=start(b);t.after(()=>mf.dispose());return {b,mf};
@@ -137,4 +137,19 @@ test('workerd: scheduled expiry removes pending fixture data without another HTT
  for(let i=0;i<80;i++){state=await readExpiryState(dir);if(state?.revoked===1)break;await sleep(200);}
  assert.deepEqual(state,{revoked:1,frames:0,admissions:0});
  assert.equal((await call(mf,b,'/frames?after=0')).status,410);
+});
+
+test('workerd: authenticated consumer handshake returns stable synthetic epoch and no credentials',async t=>{
+ const {mf,b}=await fixture(t);
+ const pre=await call(mf,b,'/session',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'}});
+ assert.equal(pre.status,204);
+ assert.equal((await call(mf,b,'/session',{role:'bad'})).status,401);
+ assert.equal((await call(mf,b,'/session',{role:'producer'})).status,403);
+ const res=await call(mf,b,'/session');assert.equal(res.status,200);
+ const d=await res.json();assert.deepEqual(Object.keys(d).sort(),['expires','kind','schema','streamId']);
+ assert.equal(d.kind,'synthetic-pilot');assert.equal(d.expires,Number(b.PILOT_EXPIRES));
+ const a=await (await admit(mf,b,'handshake-1')).json();assert.equal(a.streamId,d.streamId);
+ assert.deepEqual(await (await call(mf,b,'/session')).json(),d);
+ await call(mf,b,'/revoke',{role:'producer',method:'POST'});
+ assert.equal((await call(mf,b,'/session')).status,410);
 });

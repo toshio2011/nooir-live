@@ -2,10 +2,10 @@ name: Hosted relay local runtime checks
 on:
   push:
     branches: ['phase-0/**']
-    paths: ['experiments/hosted-relay/**', '.github/workflows/hosted-relay-local.yml']
+    paths: ['experiments/hosted-relay/**', 'experiments/persistence/fixture-client.mjs', 'experiments/persistence/ledger.mjs', 'experiments/persistence/replay.mjs', 'experiments/persistence/delivery.mjs', 'experiments/persistence/normalize.mjs', 'experiments/persistence/package.json', 'experiments/browser-tests/package.json', '.github/workflows/hosted-relay-local.yml']
   pull_request:
     branches: [main]
-    paths: ['experiments/hosted-relay/**', '.github/workflows/hosted-relay-local.yml']
+    paths: ['experiments/hosted-relay/**', 'experiments/persistence/fixture-client.mjs', 'experiments/persistence/ledger.mjs', 'experiments/persistence/replay.mjs', 'experiments/persistence/delivery.mjs', 'experiments/persistence/normalize.mjs', 'experiments/persistence/package.json', 'experiments/browser-tests/package.json', '.github/workflows/hosted-relay-local.yml']
 permissions:
   contents: read
 concurrency:
@@ -47,3 +47,21 @@ jobs:
         run: |
           test "$(cat dependency-audit-exit.txt)" = 0
           node -e 'const r=require("./dependency-audit.json"); if(r.error || !r.metadata || r.metadata.vulnerabilities.high || r.metadata.vulnerabilities.critical) process.exit(1)'
+  hosted-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/hosted-relay
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/persistence
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: experiments/browser-tests
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: experiments/browser-tests
+      - run: node --test hosted-browser.test.mjs
+        working-directory: experiments/hosted-relay
