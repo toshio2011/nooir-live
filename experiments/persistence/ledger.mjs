@@ -11,6 +11,10 @@ export function createLedger(name) {
     deliveries:'[sessionId+deliveryId],sessionId,[sessionId+kind]',
     streaks:'[sessionId+streakId],sessionId,[sessionId+state]'
   });
+  db.version(3).stores({
+    streams:'streamId',
+    frames:'[streamId+sequence],streamId'
+  });
   const events = db.table('events');
   const validate = input => {
     if (!input || typeof input.sessionId !== 'string' || !input.sessionId ||
