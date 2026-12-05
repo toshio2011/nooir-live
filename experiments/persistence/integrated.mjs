@@ -23,6 +23,29 @@ function record(kind,detail=''){
  if(diagnosticLog.length>80)diagnosticLog.shift();
 }
 const status=text=>{$('status').textContent=text;};
+const routes=new Set(['dashboard','activity','assistant','settings','help']);
+let activeView='dashboard';
+function syncView(){
+ document.body.classList.add('app-routed');document.body.dataset.page=activeView;
+ for(const panel of document.querySelectorAll('[data-view]'))panel.hidden=!panel.dataset.view.split(' ').includes(activeView);
+ for(const group of document.querySelectorAll('[data-queue]'))group.hidden=group.dataset.queue!==$('queueMode').value;
+ for(const advanced of document.querySelectorAll('[data-advanced]'))advanced.hidden=activeView!=='activity';
+ for(const link of document.querySelectorAll('[data-route]')){
+  if(link.dataset.route===activeView)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+ }
+}
+function route(focus=false){
+ const hash=location.hash.slice(1);
+ if(hash==='main'&&focus)return;
+ activeView=routes.has(hash)?hash:'dashboard';
+ syncView();
+ if(focus){
+  const target=activeView==='settings'?$('voice-settings'):$((activeView==='dashboard')?'dashboard':activeView);
+  const heading=target?.querySelector('h1,h2');
+  if(heading){heading.tabIndex=-1;heading.focus();}
+ }
+}
+window.addEventListener('hashchange',()=>route(true));
 document.addEventListener('visibilitychange',()=>record('visibility',document.visibilityState));
 for(const kind of ['pageshow','pagehide','online','offline'])window.addEventListener(kind,()=>record(kind));
 record('opened',document.visibilityState);
@@ -46,6 +69,7 @@ function loadVoices(){
  $('voiceCapabilities').textContent='Reported local voices: '+available.length+'; English: '+(has('en')?'available':'not reported')+'; Malay: '+(has('ms')?'available':'not reported')+'. An explicit local voice can be selected as a fallback.';
 }
 function controls(){
+ syncView();
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
  $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic||!!feedback;
  for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
@@ -386,6 +410,6 @@ $('micStart').onclick=async()=>{
 };
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
- await ledger.db.open();ready=true; $('queueMode').value='samples';await refresh();controls();
+ await ledger.db.open();ready=true; $('queueMode').value='samples';route();await refresh();controls();
  status(!locks?'Web Locks unavailable; playback disabled to prevent concurrent speech.':!synth?'Speech synthesis unavailable. Samples can still be stored.':'Ready. Add samples, then start listening.');
 }catch(e){status('Storage unavailable: '+(e.name||'Error'));}
