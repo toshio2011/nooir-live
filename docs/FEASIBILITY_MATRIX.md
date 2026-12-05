@@ -88,3 +88,6 @@ flowchart TD
 6. Four-hour personal-use infrastructure test, cost and quota review; no paid commitments.
 
 Evidence levels: upstream documented, source reviewed, automated test, real hardware, unverified, blocked/unsupported. Record versions, date, fixture, expected/actual, reproducible logs, redacted results. No current runtime/real LIVE claims.
+
+## Verified transport and hosted feasibility update — 5 December 2026
+112/112 exact-source tests passed at `f9eb53e5` ([CI 47520169205](https://github.com/toshio2011/nooir-live/actions/runs/47520169205)). Native Chromium receipt-before-ACK, offline/reconnect, file-backed relay process termination and browser-to-server restart were verified using synthetic events. This closes the local transport experiment, not real LIVE or production-host gates. Free Render disk is ephemeral; SQLite-backed Cloudflare Durable Objects on Workers Free is a candidate for a bounded HTTPS synthetic pilot, not selected or provisioned production infrastructure. See [HOSTED_RELAY_GATE.md](HOSTED_RELAY_GATE.md) for current provider documentation, account-wide quota model, remaining auth/security/runtime and owner approval gates. Physical phone, actual authorized feed, voice/model licenses and benchmarks, four-hour cloud run and independent accessibility evidence remain pending.
