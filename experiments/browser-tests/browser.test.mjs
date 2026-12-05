@@ -325,3 +325,29 @@ test('Chromium: packaged ordered simulation detects gap, survives reload and col
  await page.getByLabel('Simulator queue').selectOption('samples');
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 0; Total: 0/);
 });
+
+test('Chromium: bounded automatic collection continues independently of speech pause', {timeout:30000},async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');
+ await expected(page,'#status',/Ready/);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(page,'#counts',/Pending: 1; Speaking: 0/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ await page.getByRole('button',{name:'Pause listening'}).click();
+ await expected(page,'#counts',/Pending: 1; Speaking: 0/);
+ await page.getByRole('button',{name:'Start simulated collection'}).click();
+ await expected(page,'#collectionStatus',/Collecting up to 12/);
+ await expected(page,'#streamCounts',/Committed: (?:[3-9]|1[0-3]);/);
+ await page.getByRole('button',{name:'Stop simulated collection'}).click();
+ await expected(page,'#collectionStatus',/Collection stopped\./);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
+ const before=await page.locator('#streamCounts').textContent();
+ await page.waitForTimeout(1200);
+ assert.equal(await page.locator('#streamCounts').textContent(),before);
+ await page.reload();await expected(page,'#status',/Ready/);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await expected(page,'#streamCounts',new RegExp(before.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&')));
+ await expected(page,'#collectionStatus',/Collection stopped/);
+});
