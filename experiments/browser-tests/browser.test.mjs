@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {startFixtureRelay} from '../persistence/fixture-relay.mjs';
 import {readFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {chromium,firefox,webkit} from 'playwright';
@@ -20,7 +21,7 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
 const pwaAssets=['feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
@@ -623,4 +624,45 @@ test('Chromium: compact dashboard recent feed shows only latest five literal ann
  assert.equal(await page.locator('#recentItems li').count(),1);
  assert.ok((await page.locator('#recentItems').textContent()).includes('Hai, sample 1'));
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
+});
+
+test('Chromium: actual browser HTTP relay commits native IndexedDB before acknowledging and recovers across reload',async t=>{
+ const relay=await startFixtureRelay({capacity:2,browserOrigin:origin});t.after(()=>relay.close());
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const page=await browser.newPage();
+ const connection={base:relay.base,token:relay.token,streamId:relay.streamId};
+ const raw=i=>({platform:'simulator',sessionId:'browser-relay',deliveryId:'b'+i,type:'comment',actor:'Aina',text:'Hai, sample '+i,lang:'ms-MY'});
+ assert.equal(relay.publish(raw(1)).accepted,true);
+ assert.equal(relay.publish(raw(2)).accepted,true);
+ assert.equal(relay.publish(raw(3)).accepted,false);
+ await page.goto(origin+demoPath);await expected(page,'#status',/Ready/);
+ const pull=async(blockSecond=false)=>page.evaluate(async({connection,blockSecond})=>{
+  const {createLedger}=await import('./ledger.mjs');
+  const {receiveFrame,streamStatus}=await import('./replay.mjs');
+  const {pullFixture}=await import('./fixture-client.mjs');
+  const ledger=createLedger('native-browser-relay-test');
+  try{
+   const result=await pullFixture({relay:connection,ledger,streamStatus,receiveFrame:async(l,f)=>{
+    if(blockSecond&&f.sequence===2)return {acknowledge:false};
+    return receiveFrame(l,f);
+   },signal:AbortSignal.timeout(10000)});
+   return {result,counts:await ledger.counts(JSON.stringify(['simulator','browser-relay']))};
+  }finally{ledger.db.close();}
+ },{connection,blockSecond});
+ const first=await pull(true);
+ assert.deepEqual(first.result,{kind:'receipt-blocked',committed:1});
+ assert.equal(first.counts.total,1);
+ assert.equal(relay.publish(raw(3)).accepted,false,'no premature relay ACK');
+ await page.reload();await expected(page,'#status',/Ready/);
+ const second=await pull();
+ assert.deepEqual(second.result,{kind:'received',committed:2,count:1});
+ assert.equal(second.counts.total,2);
+ assert.equal(relay.publish(raw(3)).sequence,3);
+ const third=await pull();
+ assert.deepEqual(third.result,{kind:'received',committed:3,count:1});
+ assert.equal(third.counts.pending,3);
+ assert.equal(third.counts.announced,0);
+ const rejected=await fetch(relay.base+'/frames?after=3',{headers:{Authorization:'Bearer '+relay.token,Origin:'http://127.0.0.1:1'}});
+ assert.equal(rejected.status,403);
+ const idle=await pull();assert.deepEqual(idle.result,{kind:'received',committed:3,count:0});
 });
