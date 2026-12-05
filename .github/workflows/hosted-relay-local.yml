@@ -25,3 +25,16 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm test
+      - name: Capture local test dependency evidence
+        run: |
+          npm ls --all --json > dependency-tree.json
+          npm audit --json > dependency-audit.json || echo "npm audit exit $?: inspect report; not a security clearance"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hosted-relay-dependency-evidence
+          path: |
+            experiments/hosted-relay/package-lock.json
+            experiments/hosted-relay/dependency-tree.json
+            experiments/hosted-relay/dependency-audit.json
+          if-no-files-found: error
+          retention-days: 7
