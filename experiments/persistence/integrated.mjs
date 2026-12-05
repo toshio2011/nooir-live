@@ -4,6 +4,7 @@ import {receiveFrame,streamStatus} from './replay.mjs';
 import {deliveryCounts} from './delivery.mjs';
 import {createCommandDispatcher} from './commands.mjs';
 import {captureCommand} from './recognition.mjs';
+import {speakFeedback} from './feedback.mjs';
 const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
@@ -12,7 +13,7 @@ const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
-let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null;
+let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='';
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
 const diagnosticLog=[];
@@ -46,18 +47,20 @@ function loadVoices(){
 }
 function controls(){
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
- $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic;
+ $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic||!!feedback;
  for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectionLimit').disabled=!!collection||session!==streamSession;
  $('collectStart').disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectStop').disabled=!collection||collection.stopped;
  $('refresh').disabled=!ready;
- $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic;
+ $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic||!!feedback;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
- $('commandSubmit').disabled=!ready||commandBusy||!!mic;
+ $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback;
+ $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||commandBusy||!lastCommandResponse;
+ $('feedbackStop').disabled=!feedback||feedback.signal.aborted;
  $('commandText').disabled=!!mic;
- $('micStart').disabled=!ready||!micSupported||!!run||!!mic||commandBusy||!$('micConsent').checked;
+ $('micStart').disabled=!ready||!micSupported||!!run||!!mic||!!feedback||commandBusy||!$('micConsent').checked;
  $('micCancel').disabled=!mic||mic.signal.aborted;
  $('micLanguage').disabled=!!mic;
  $('micConsent').disabled=!!mic;
@@ -178,7 +181,7 @@ async function streamAction(action){
  finally{streamBusy=false;controls();await refresh();await refreshStream();}
 }
 $('queueMode').onchange=async()=>{
- if(run||adding||streamBusy||collection||mic)return;
+ if(run||adding||streamBusy||collection||mic||feedback)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
  resetHistory();controls();await refresh();await refreshStream();
 };
@@ -262,7 +265,7 @@ function waitForWork(signal){
  });
 }
 $('start').onclick=async()=>{
- if(run||!ready||!locks||!synth||streamBusy||mic)return;
+ if(run||!ready||!locks||!synth||streamBusy||mic||feedback)return;
  player=createPlayback({ledger,session,speak,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
   if(state==='waiting')status('Listening. Waiting for new interactions.');
   if(state==='listening')status('Listening.');
@@ -305,12 +308,37 @@ const dispatchCommand=createCommandDispatcher({
 });
 $('commandForm').onsubmit=async event=>{
  event.preventDefault();
- if(!ready||commandBusy||mic)return;
+ if(!ready||commandBusy||mic||feedback)return;
  commandBusy=true;controls();
  try{
   const result=await dispatchCommand({source:'creator-manual',text:$('commandText').value});
-  $('commandStatus').textContent=result.ok?result.message:result.reason==='unknown-command'?'Command not recognized. Try Help. No action taken.':'Command unavailable or failed. Check status.';
+  lastCommandResponse=result.ok?result.message:result.reason==='unknown-command'?'Command not recognized. Try Help. No action taken.':'Command unavailable or failed. Check status.';
+  $('commandStatus').textContent=lastCommandResponse;
  }finally{commandBusy=false;controls();}
+};
+function stopFeedback(){if(feedback){feedback.abort();controls();}}
+$('feedbackStop').onclick=stopFeedback;
+window.addEventListener('pagehide',stopFeedback);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeedback();});
+$('feedbackRead').onclick=async()=>{
+ if($('feedbackRead').disabled||feedback||run||mic)return;
+ const controller=new AbortController();feedback=controller;controls();
+ $('feedbackStatus').textContent='Checking speech ownership.';
+ let outcome='unavailable';
+ try{
+  await locks.request(lockName(),{ifAvailable:true},async lock=>{
+   if(!lock){outcome='owned';return;}
+   if(controller.signal.aborted){outcome='cancelled';return;}
+   $('feedbackStatus').textContent='Reading command response.';
+   outcome=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:lastCommandResponse,signal:controller.signal,rate:Number($('rate').value),volume:Number($('volume').value)});
+  });
+ }catch{outcome='speech-error';}
+ finally{
+  if(feedback===controller)feedback=null;
+  const messages={'owned':'Another tab owns speech. Pause it first.','completed-callback':'Response speech completion callback received.','no-local-voice':'No local English voice available. Read the text response.','cancelled':'Response stopped.','timeout':'Response timed out.','speech-error':'Response speech failed.','unavailable':'Spoken response unavailable.'};
+  $('feedbackStatus').textContent=messages[outcome]||'Response stopped.';
+  controls();
+ }
 };
 $('micConsent').checked=false;
 $('micStatus').textContent=micSupported?'Browser reports a local recognition API. Installed language support will be checked before capture.':'Local recognition unavailable. Typed commands remain available.';
