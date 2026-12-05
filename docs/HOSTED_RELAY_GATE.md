@@ -13,7 +13,7 @@ Decision: **Cloudflare Workers + SQLite-backed Durable Objects is a candidate fo
 - GitHub Pages remains static only; GitHub Actions is for tests, not hosting. Local relay requires a computer and is only an engineering fallback.
 
 ## Conservative planning example (not measured usage)
-For one four-hour session, poll every 2 s: 7,200 polls. At 0.25 eligible deliveries/s (3,600 deliveries) and pessimistically one request per admission and ACK per delivery, 14,400 combined requests (plus preflight, setup, retries). Budget two additional SQL cursor writes and one delete per admitted row, plus insert = 14,400 logical row writes; conservatively multiply by 2 for indexes/internal metadata = 28,800. Actual metering may differ. At 1 delivery/s, the same estimated write budget is 115,200 and fails the free quota even before other usage. Never claim free capacity for arbitrary audience volume. A 128 MB DO resident for four hours consumes approximately 1,843 GB-s (decimal memory accounting), below 13,000 for one session; actual billing depends on lifecycle. No keepalive loops. Require measured usage, a conservative account-wide allocation and an explicit overload/stop state.
+For one four-hour session at 0.25 eligible deliveries/s (3,600 deliveries), 2-second idle polling, pessimistic catch-up poll + admission + ACK per event and preflight on all consumer requests, the planning model estimates 38,892 requests and 43,212 rows written, including 20% overhead and a 2x SQL metadata/index allowance. This includes insert, highest cursor update, offered cursor update, deletion and ACK cursor update. The example allocates 70% of documented account quotas to the pilot. At 1 delivery/s the estimated row writes alone exceed the free daily quota. A continuously resident 128 MB DO for four hours consumes approximately 1,843 GB-s before overhead; actual billing depends on lifecycle. No keepalive loops. Require measured usage, a conservative account-wide allocation and an explicit overload/stop state.
 
 ## Pilot design gate
 - Keep current local loopback harness untouched. Isolate cloud runtime from public static app, select Free plan explicitly, never upgrade automatically.
@@ -24,6 +24,6 @@ For one four-hour session, poll every 2 s: 7,200 polls. At 0.25 eligible deliver
 - Runtime acceptance: two independent sessions cannot access one another; wrong capability/origin, oversized frame, invalid batch, lost ACK, restart, quota exhaustion, expiry/revocation, deletion, and actual HTTPS phone access. Four-hour cloud run measure cold start, quotas and latency; no real LIVE without separate authorization and real-device evidence.
 
 ## Next actions
-1. Prepare/test a bounded quota estimator from documented caps and the above assumptions, not a claim of service capacity.
+1. Quota estimator implemented in experiments/persistence/hosted-pilot-budget.mjs with three tests; CI pending at this checkpoint. Estimates only, not runtime limits or telemetry.
 2. Implement the synthetic cloud storage adapter only after explicit review of the runtime and trust boundary; do not deploy.
 3. Owner publish the pinned 99-case UI and run phone checklist independently. Owner submit the prepared developer access inquiry. If no approved feed exists, do not substitute unofficial scraping or bypass.
