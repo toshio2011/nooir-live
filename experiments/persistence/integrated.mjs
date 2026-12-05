@@ -10,6 +10,7 @@ const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
+let historyVersion=0,historyBefore=null,historyBusy=false;
 const diagnosticLog=[];
 let latestCounts=null,lastSpeechError=null;
 function record(kind,detail=''){
@@ -50,6 +51,8 @@ function controls(){
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
+ $('historyRefresh').disabled=!ready||historyBusy;
+ $('historyOlder').disabled=!ready||historyBusy||historyBefore===null;
 }
 async function refresh(){
  const version=++refreshVersion;
@@ -58,6 +61,42 @@ async function refresh(){
   if(version===refreshVersion){latestCounts=c;$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;}
  }catch(e){if(version===refreshVersion)$('counts').textContent='Unable to read queue counts: '+(e.name||'Error');}
 }
+function resetHistory(){
+ historyVersion++;historyBefore=null;historyBusy=false;
+ $('historyItems').replaceChildren();
+ $('historyStatus').textContent='History not loaded. Refresh to view.';
+ $('historyReceipts').textContent=session===streamSession?'Refresh to inspect delivery receipts.':'Select Ordered LIVE simulation to inspect delivery receipts.';
+ controls();
+}
+async function loadHistory(older=false){
+ if(!ready||historyBusy||(older&&historyBefore===null))return;
+ const version=++historyVersion,selected=session,filter=$('historyFilter').value;
+ historyBusy=true;controls();
+ try{
+  const result=await ledger.history(selected,{state:filter,before:older?historyBefore:null,limit:20});
+  const receipts=selected===streamSession?await deliveryCounts(ledger,selected):null;
+  if(version!==historyVersion)return;
+  const list=$('historyItems');
+  // Replace pages rather than accumulating unbounded DOM or live announcements.
+  const items=result.items.map(row=>{
+   const li=document.createElement('li');
+   const message=document.createElement('span');message.lang=row.lang;message.textContent=row.text;
+   const state={pending:'Pending',speaking:'Speaking',announced:'Completed callback'}[row.state];
+   li.append('Interaction '+row.seq+' — '+state+': ',message,' (attempts: '+row.attempt+')');
+   return li;
+  });
+  list.replaceChildren(...items);
+  historyBefore=result.nextBefore;
+  $('historyStatus').textContent=items.length+' interactions shown. '+(historyBefore!==null?'Older interactions available.':'End of history.');
+  $('historyReceipts').textContent=receipts?
+    'Unique delivery receipts: '+receipts.total+'; Stored: '+receipts.stored+'; Duplicate: '+receipts.duplicate+'; Deferred: '+receipts.deferred+'; Invalid: '+receipts.invalid+'; Unsupported: '+receipts.unsupported+'; Late updates: '+receipts['late-update']+'; Streak conflicts: '+receipts['streak-conflict']+'; Open gift streaks: '+receipts.openStreaks+'; Final gift streaks: '+receipts.finalStreaks:
+    'Select Ordered LIVE simulation to inspect delivery receipts.';
+ }catch{if(version===historyVersion){historyBefore=null;$('historyItems').replaceChildren();$('historyStatus').textContent='Unable to load history. Refresh to retry.';$('historyReceipts').textContent='Receipt counts unavailable.';}}
+ finally{if(version===historyVersion){historyBusy=false;controls();}}
+}
+$('historyFilter').onchange=resetHistory;
+$('historyRefresh').onclick=()=>loadHistory();
+$('historyOlder').onclick=()=>loadHistory(true);
 async function speak(row,{signal}){
  const adaptive=$('adaptive').checked;
  const backlog=adaptive?await ledger.counts(session):null;
@@ -131,7 +170,7 @@ async function streamAction(action){
 $('queueMode').onchange=async()=>{
  if(run||adding||streamBusy||collection)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
- controls();await refresh();await refreshStream();
+ resetHistory();controls();await refresh();await refreshStream();
 };
 async function manualAction(action){
  if(collection||streamBusy||!ready||session!==streamSession)return;
