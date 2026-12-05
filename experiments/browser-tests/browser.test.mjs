@@ -600,3 +600,24 @@ test('Chromium: dedicated navigation keeps playback running, exposes only releva
   assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],name);
  }
 });
+
+test('Chromium: compact dashboard recent feed shows only latest five literal announcements and isolates sessions',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await expected(page,'#recentStatus',/No interactions yet/);
+ await page.getByRole('button',{name:'Add six sample interactions'}).click();await expected(page,'#recentStatus',/Latest 5/);
+ assert.equal(await page.locator('#recentItems li').count(),5);
+ assert.ok((await page.locator('#recentItems li').first().textContent()).includes('Thank you for following, Lee.'));
+ assert.equal(await page.locator('#recentItems li').first().locator('.event-state').textContent(),'Pending');
+ await page.getByRole('link',{name:'View activity'}).click();
+ await page.waitForFunction(()=>document.body.dataset.page==='activity');
+ assert.equal(await page.locator('#recent').isVisible(),false);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await expected(page,'#counts',/Total: 0/);
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();await expected(page,'#counts',/Total: 1/);
+ await showPanel(page,'Dashboard');await expected(page,'#recentStatus',/Latest 1/);
+ assert.equal(await page.locator('#recentItems li').count(),1);
+ assert.ok((await page.locator('#recentItems').textContent()).includes('Hai, sample 1'));
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
+});
