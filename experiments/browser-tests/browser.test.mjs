@@ -1,7 +1,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {chromium,firefox,webkit} from 'playwright';
 import {createRequire} from 'node:module';
@@ -521,4 +521,35 @@ test('Chromium: Malay command response keeps its language even if next-command s
  await expected(page,'#commandStatus',/Speech speed: 1.1/);
  assert.equal(await page.locator('#commandStatus').getAttribute('lang'),'en-US');
  await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+});
+
+test('Chromium: creator dashboard mobile reflow, desktop layout, real counters and accessible themes', {timeout:60000},async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844},colorScheme:'light'});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ assert.equal(await page.locator('#statPending').textContent(),'0');
+ assert.equal(await page.getByRole('navigation',{name:'Main navigation'}).count(),1);
+ await page.getByRole('button',{name:'Add six sample interactions'}).click();await expected(page,'#counts',/Pending: 6/);
+ assert.equal(await page.locator('#statPending').textContent(),'6');
+ assert.equal(await page.locator('#statTotal').textContent(),'6');
+ await page.getByRole('link',{name:'Dashboard',exact:true}).click();
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await mkdir(new URL('./ui-review/',import.meta.url),{recursive:true});
+ const screenshot=async name=>page.screenshot({path:fileURLToPath(new URL('./ui-review/'+name+'.png',import.meta.url)),animations:'disabled',fullPage:false});
+ const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow');
+ await noOverflow();await screenshot('mobile-light');
+ await page.addScriptTag({path:require.resolve('axe-core')});
+ const audit=async()=>{
+  const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
+  assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);
+ };
+ await audit();
+ await page.emulateMedia({colorScheme:'dark'});await audit();await screenshot('mobile-dark');
+ await page.setViewportSize({width:320,height:720});await noOverflow();
+ await page.setViewportSize({width:1280,height:900});await noOverflow();await page.evaluate(()=>window.scrollTo(0,0));await screenshot('desktop-dark');
+ await page.emulateMedia({colorScheme:'light'});await screenshot('desktop-light');
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ await expected(page,'#sessionLabel',/Ordered LIVE simulation/);
+ await expected(page,'#counts',/Total: 0/);
+ assert.equal(await page.locator('#statTotal').textContent(),'0');
 });
