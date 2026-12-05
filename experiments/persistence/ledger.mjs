@@ -5,6 +5,12 @@ import Dexie from 'dexie';
 export function createLedger(name) {
   const db = new Dexie(name);
   db.version(1).stores({events:'++seq,&[sessionId+eventId],[sessionId+state+seq],sessionId'});
+  // Additive schema upgrade: existing pending and completed rows are retained.
+  db.version(2).stores({
+    events:'++seq,&[sessionId+eventId],[sessionId+state+seq],sessionId',
+    deliveries:'[sessionId+deliveryId],sessionId,[sessionId+kind]',
+    streaks:'[sessionId+streakId],sessionId,[sessionId+state]'
+  });
   const events = db.table('events');
   const validate = input => {
     if (!input || typeof input.sessionId !== 'string' || !input.sessionId ||
