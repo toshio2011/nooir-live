@@ -72,8 +72,10 @@ async function refresh(){
  const version=++refreshVersion;
  try{
   const c=await ledger.counts(session);
-  if(version===refreshVersion){latestCounts=c;$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;}
- }catch(e){if(version===refreshVersion)$('counts').textContent='Unable to read queue counts: '+(e.name||'Error');}
+  if(version===refreshVersion){latestCounts=c;$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;
+   for(const [id,key] of [['statPending','pending'],['statSpeaking','speaking'],['statCompleted','announced'],['statTotal','total']])$(id).textContent=String(c[key]);
+  }
+ }catch(e){if(version===refreshVersion){latestCounts=null;$('counts').textContent='Unable to read queue counts: '+(e.name||'Error');for(const id of ['statPending','statSpeaking','statCompleted','statTotal'])$(id).textContent='—';}}
 }
 function resetHistory(){
  historyVersion++;historyBefore=null;historyBusy=false;
@@ -184,6 +186,7 @@ async function streamAction(action){
 $('queueMode').onchange=async()=>{
  if(run||adding||streamBusy||collection||mic||feedback)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
+ $('sessionLabel').textContent=session===streamSession?'Ordered LIVE simulation':'Original speech samples';
  resetHistory();controls();await refresh();await refreshStream();
 };
 async function manualAction(action){
