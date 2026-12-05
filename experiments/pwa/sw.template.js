@@ -10,7 +10,11 @@ self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=
 self.addEventListener('fetch',event=>{
  const request=event.request;
  if(request.method!=='GET')return;
- const url=request.url;
+ // Hash routes are client-side state, not distinct shell assets. Normalize
+ // navigation fragments only; never broaden the static cache to arbitrary URLs.
+ const parsed=new URL(request.url);
+ if(request.mode==='navigate')parsed.hash='';
+ const url=parsed.href;
  const isRootNavigation=request.mode==='navigate'&&url===self.registration.scope;
  const asset=isRootNavigation?INDEX:url;
  if(!SHELL.includes(asset))return;
