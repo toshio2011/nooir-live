@@ -16,8 +16,8 @@ async function equalToken(actual,expected){
 }
 function config(env){
  // One deliberately bounded synthetic session. No arbitrary account routing.
- const c={id:env.PILOT_SESSION,producer:env.PILOT_PRODUCER,consumer:env.PILOT_CONSUMER,origin:env.PILOT_ORIGIN,expires:Number(env.PILOT_EXPIRES)};
- if(!sessionPattern.test(c.id||'')||!tokenPattern.test(c.producer||'')||!tokenPattern.test(c.consumer||'')||c.producer===c.consumer||!Number.isSafeInteger(c.expires)||c.expires<=0)return null;
+ const c={id:env.PILOT_SESSION,producer:env.PILOT_PRODUCER,consumer:env.PILOT_CONSUMER,origin:env.PILOT_ORIGIN,starts:Number(env.PILOT_STARTS),expires:Number(env.PILOT_EXPIRES)};
+ if(!sessionPattern.test(c.id||'')||!tokenPattern.test(c.producer||'')||!tokenPattern.test(c.consumer||'')||c.producer===c.consumer||!Number.isSafeInteger(c.starts)||!Number.isSafeInteger(c.expires)||c.starts<=0||c.expires<=c.starts||c.expires-c.starts>14400000)return null;
  try{const u=new URL(c.origin);if(u.protocol!=='https:'||u.origin!==c.origin)return null;}catch{return null;}
  return c;
 }
@@ -28,7 +28,7 @@ export default {
   const c=config(env);if(!c)return json(503,{error:'pilot-unconfigured'});
   const u=new URL(req.url),origin=req.headers.get('Origin');
   if(!['/admit','/frames','/ack','/revoke'].includes(u.pathname))return json(404,{error:'not-found'});
-  if(Date.now()>=c.expires)return json(410,{error:'pilot-expired'});
+  if(u.pathname!=='/revoke'&&(Date.now()<c.starts||Date.now()>=c.expires))return json(410,{error:'pilot-outside-window'});
   const producer=['/admit','/revoke'].includes(u.pathname);
   if(producer&&origin!==null||!producer&&origin!==c.origin)return json(403,{error:'origin-rejected'});
   const headers=producer?{}:cors(c);
@@ -57,8 +57,9 @@ export class SyntheticRelay extends DurableObject {
  }
  state(){return this.sql.exec('SELECT * FROM relay_state WHERE id=1').one();}
  async fetch(req){
-  const c=config(this.env);if(!c||Date.now()>=c.expires)return json(410,{error:'pilot-expired'});
+  const c=config(this.env);if(!c)return json(503,{error:'pilot-unconfigured'});
   const u=new URL(req.url);
+  if(u.pathname!=='/revoke'&&(Date.now()<c.starts||Date.now()>=c.expires))return json(410,{error:'pilot-outside-window'});
   // Repeat authorization at the object boundary. No public access to object stubs.
   const producer=['/admit','/revoke'].includes(u.pathname);
   if(!await equalToken(authHeader(req),producer?c.producer:c.consumer))return json(401,{error:'unauthorized'});
