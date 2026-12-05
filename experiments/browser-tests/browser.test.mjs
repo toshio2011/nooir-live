@@ -542,12 +542,15 @@ test('Chromium: creator dashboard mobile reflow, desktop layout, real counters a
  await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();await expected(page,'#counts',/Pending: 6/);
  assert.equal(await page.locator('#statPending').textContent(),'6');
  assert.equal(await page.locator('#statTotal').textContent(),'6');
- await page.getByRole('link',{name:'Dashboard',exact:true}).click();
+ await page.getByRole('link',{name:'Home',exact:true}).click();
  await page.evaluate(()=>window.scrollTo(0,0));
  await mkdir(new URL('./ui-review/',import.meta.url),{recursive:true});
  const screenshot=async name=>page.screenshot({path:fileURLToPath(new URL('./ui-review/'+name+'.png',import.meta.url)),animations:'disabled',fullPage:false});
  const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow');
- await noOverflow();await screenshot('mobile-light');
+ await noOverflow();
+ // At normal font size and 390px, each top navigation label must fit a line.
+ assert.ok(await page.evaluate(()=>Array.from(document.querySelectorAll('[data-route] span')).every(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+1&&el.scrollWidth<=el.clientWidth+1)),'navigation labels fit without wrapping');
+ await screenshot('mobile-light');
  await page.addScriptTag({path:require.resolve('axe-core')});
  const audit=async()=>{
   const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
@@ -568,7 +571,7 @@ test('Chromium: dedicated navigation keeps playback running, exposes only releva
  const browser=await chromium.launch();t.after(()=>browser.close());
  const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
- assert.equal(await page.getByRole('link',{name:'Dashboard',exact:true}).getAttribute('aria-current'),'page');
+ assert.equal(await page.getByRole('link',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
  assert.equal(await page.locator('#assistant').isVisible(),false);
  assert.equal(await page.locator('#voice-settings').isVisible(),false);
  assert.equal(await page.locator('#add').isVisible(),true);
@@ -593,7 +596,7 @@ test('Chromium: dedicated navigation keeps playback running, exposes only releva
  assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).getAttribute('aria-current'),'page');
  await showPanel(page,'Help');assert.equal(await page.locator('#install-heading').isVisible(),true);
  await page.addScriptTag({path:require.resolve('axe-core')});
- for(const name of ['Dashboard','Activity','Assistant','Settings','Help']){
+ for(const name of ['Home','Activity','Assistant','Settings','Help']){
   await showPanel(page,name);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow '+name);
   const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
@@ -616,7 +619,7 @@ test('Chromium: compact dashboard recent feed shows only latest five literal ann
  await page.getByLabel('Simulator queue').selectOption('stream');
  await expected(page,'#counts',/Total: 0/);
  await page.getByRole('button',{name:'Receive next simulated event'}).click();await expected(page,'#counts',/Total: 1/);
- await showPanel(page,'Dashboard');await expected(page,'#recentStatus',/Latest 1/);
+ await showPanel(page,'Home');await expected(page,'#recentStatus',/Latest 1/);
  assert.equal(await page.locator('#recentItems li').count(),1);
  assert.ok((await page.locator('#recentItems').textContent()).includes('Hai, sample 1'));
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
