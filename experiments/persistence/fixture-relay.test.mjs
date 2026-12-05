@@ -19,6 +19,7 @@ test('HTTP relay refuses unauthorized access, applies backpressure, releases ack
  assert.equal((await fetch(relay.base+'/frames?after=0')).status,401);
  assert.equal(relay.publish(raw(1)).accepted,true);assert.equal(relay.publish(raw(2)).accepted,true);
  assert.deepEqual(relay.publish(raw(3)),{accepted:false,reason:'backpressure'});
+ assert.equal((await fetch(relay.base+'/frames?after=1',{headers:{Authorization:'Bearer '+relay.token}})).status,400,'cannot skip unoffered sequence');
  assert.deepEqual(await pull(ledger),{kind:'received',committed:2,count:2});
  assert.equal(relay.publish(raw(3)).sequence,3);
  assert.deepEqual(await pull(ledger),{kind:'received',committed:3,count:1});
