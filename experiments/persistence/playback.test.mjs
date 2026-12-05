@@ -49,3 +49,25 @@ test('pause before claim leaves all rows pending',async t=>{
  const ledger=await setup(t);const p=createPlayback({ledger,session:'s',speak:async()=>assert.fail('must not speak')});
  const running=p.start();assert.equal(await p.pause(),'paused');assert.equal(await running,'paused');assert.equal((await ledger.counts('s')).pending,2);
 });
+
+test('continuous drain waits while empty, resumes for later arrival, then pauses',async t=>{
+ const ledger=await setup(t,0),spoken=[],states=[];
+ let wake,entered;
+ const ready=new Promise(r=>entered=r);
+ const p=createPlayback({ledger,session:'s',speak:async row=>spoken.push(row.eventId),waitForWork:signal=>new Promise(resolve=>{
+  const done=()=>{signal.removeEventListener('abort',done);resolve();};
+  wake=done;if(signal.aborted){done();return;}signal.addEventListener('abort',done,{once:true});entered();
+ }),onStatus:s=>states.push(s.state)});
+ const running=p.start();
+ await ready;assert.equal(p.running,true);assert.deepEqual(spoken,[]);
+ await ledger.receive({sessionId:'s',eventId:'new',text:'Later comment'});
+ let next;const waitingAgain=new Promise(r=>next=r);entered=next;wake();await waitingAgain;
+ assert.deepEqual(spoken,['new']);assert.equal((await ledger.counts('s')).announced,1);
+ assert.equal(await p.pause(),'paused');assert.equal(await running,'paused');
+ assert.deepEqual(states,['waiting','listening','completed','waiting','paused']);
+});
+test('continuous listening still stops on provider failure and preserves pending delivery',async t=>{
+ const ledger=await setup(t,1);
+ const p=createPlayback({ledger,session:'s',speak:async()=>{throw new Error('voice');},waitForWork:async()=>assert.fail('must not wait after failure')});
+ assert.equal(await p.start(),'speech-error');assert.equal((await ledger.counts('s')).pending,1);
+});
