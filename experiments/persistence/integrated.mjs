@@ -3,6 +3,7 @@ import {createPlayback} from './playback.mjs';
 import {receiveFrame,streamStatus} from './replay.mjs';
 import {deliveryCounts} from './delivery.mjs';
 import {createCommandDispatcher} from './commands.mjs';
+import {captureCommand} from './recognition.mjs';
 const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
@@ -11,7 +12,9 @@ const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
-let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false;
+let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null;
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
 const diagnosticLog=[];
 let latestCounts=null,lastSpeechError=null;
 function record(kind,detail=''){
@@ -43,16 +46,21 @@ function loadVoices(){
 }
 function controls(){
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
- $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection;
+ $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic;
  for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectionLimit').disabled=!!collection||session!==streamSession;
  $('collectStart').disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectStop').disabled=!collection||collection.stopped;
  $('refresh').disabled=!ready;
- $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
+ $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
- $('commandSubmit').disabled=!ready||commandBusy;
+ $('commandSubmit').disabled=!ready||commandBusy||!!mic;
+ $('commandText').disabled=!!mic;
+ $('micStart').disabled=!ready||!micSupported||!!run||!!mic||commandBusy||!$('micConsent').checked;
+ $('micCancel').disabled=!mic||mic.signal.aborted;
+ $('micLanguage').disabled=!!mic;
+ $('micConsent').disabled=!!mic;
  $('historyRefresh').disabled=!ready||historyBusy;
  $('historyOlder').disabled=!ready||historyBusy||historyBefore===null;
 }
@@ -170,7 +178,7 @@ async function streamAction(action){
  finally{streamBusy=false;controls();await refresh();await refreshStream();}
 }
 $('queueMode').onchange=async()=>{
- if(run||adding||streamBusy||collection)return;
+ if(run||adding||streamBusy||collection||mic)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
  resetHistory();controls();await refresh();await refreshStream();
 };
@@ -254,7 +262,7 @@ function waitForWork(signal){
  });
 }
 $('start').onclick=async()=>{
- if(run||!ready||!locks||!synth||streamBusy)return;
+ if(run||!ready||!locks||!synth||streamBusy||mic)return;
  player=createPlayback({ledger,session,speak,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
   if(state==='waiting')status('Listening. Waiting for new interactions.');
   if(state==='listening')status('Listening.');
@@ -297,12 +305,45 @@ const dispatchCommand=createCommandDispatcher({
 });
 $('commandForm').onsubmit=async event=>{
  event.preventDefault();
- if(!ready||commandBusy)return;
+ if(!ready||commandBusy||mic)return;
  commandBusy=true;controls();
  try{
   const result=await dispatchCommand({source:'creator-manual',text:$('commandText').value});
   $('commandStatus').textContent=result.ok?result.message:result.reason==='unknown-command'?'Command not recognized. Try Help. No action taken.':'Command unavailable or failed. Check status.';
  }finally{commandBusy=false;controls();}
+};
+$('micConsent').checked=false;
+$('micStatus').textContent=micSupported?'Browser reports a local recognition API. Installed language support will be checked before capture.':'Local recognition unavailable. Typed commands remain available.';
+$('micConsent').onchange=controls;
+function cancelMic(){if(mic){mic.abort();controls();}}
+$('micCancel').onclick=cancelMic;
+window.addEventListener('pagehide',cancelMic);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelMic();});
+$('micStart').onclick=async()=>{
+ if($('micStart').disabled||mic||run)return;
+ const controller=new AbortController();mic=controller;controls();
+ $('commandText').value='';
+ $('micStatus').textContent='Checking microphone ownership and local language availability.';
+ let result={kind:'unavailable'};
+ try{
+  await locks.request(lockName(),{ifAvailable:true},async lock=>{
+   if(!lock){result={kind:'playback-owned'};return;}
+   if(controller.signal.aborted){result={kind:'cancelled'};return;}
+   result=await captureCommand({Recognition,language:$('micLanguage').value,signal:controller.signal,onStatus:text=>{$('micStatus').textContent=text;}});
+  });
+ }catch{result={kind:'unavailable'};}
+ finally{
+  if(controller.signal.aborted)result={kind:'cancelled'};
+  if(mic===controller)mic=null;
+  $('micConsent').checked=false;
+  const messages={unsupported:'On-device recognition unsupported. Use typed commands.','language-unavailable':'Local language pack not available. No download or cloud fallback attempted.',unavailable:'Local recognition unavailable. Use typed commands.','recognition-error':'Recognition failed. No command executed.',unknown:'Command not recognized. No action taken.','no-result':'No final command received.',timeout:'Microphone test timed out. No action taken.',cancelled:'Microphone test cancelled.','playback-owned':'Another tab owns playback. Pause that tab before using the microphone.'};
+  if(result.kind==='preview'){
+   $('commandText').value=result.text;
+   $('micStatus').textContent='Recognized command ready for review. Run creator command to apply it.';
+  }else $('micStatus').textContent=messages[result.kind]||'No command executed.';
+  controls();
+  if(result.kind==='preview')$('commandText').focus();
+ }
 };
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
