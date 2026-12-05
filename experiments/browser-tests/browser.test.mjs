@@ -109,6 +109,13 @@ async function mockVoices(context){
 async function waitSpeech(page,n){
  await page.waitForFunction(n=>window.__testSpeech.length===n,n);
 }
+async function showPanel(page,name){
+ const link=page.getByRole('link',{name,exact:true});
+ if(await link.getAttribute('aria-current')!=='page'){
+  await link.click();
+  await page.waitForFunction(name=>Array.from(document.querySelectorAll('[data-route]')).some(a=>a.textContent===name&&a.getAttribute('aria-current')==='page'),name);
+ }
+}
 const demoPath='/experiments/persistence/integrated.html';
 for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
  test(name+': integrated ledger and speech survive reload without silent acknowledgment',async t=>{
@@ -117,7 +124,7 @@ for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
   const page=await context.newPage();
   await page.goto(origin+demoPath);
   await expected(page,'#status',/Ready/);
-  await page.getByRole('button',{name:'Add six sample interactions'}).click();
+  await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
   await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
   await page.getByRole('button',{name:'Start or resume listening'}).click();
   await waitSpeech(page,1);
@@ -145,7 +152,7 @@ test('Chromium: competing tab cannot recover or speak an owned queue; pause rele
  const a=await context.newPage(),b=await context.newPage();
  await a.goto(origin+demoPath);await b.goto(origin+demoPath);
  await expected(a,'#status',/Ready/);await expected(b,'#status',/Ready/);
- await a.getByRole('button',{name:'Add six sample interactions'}).click();
+ await showPanel(a,'Activity');await a.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(a,'#counts',/Pending: 6/);
  await a.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(a,1);
  await b.getByRole('button',{name:'Start or resume listening'}).click();
@@ -178,13 +185,13 @@ test('Chromium: packaged PWA loads offline, retains events and accepts local sam
   const dimensions=await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();return [img.naturalWidth,img.naturalHeight];},icon.src);
   assert.deepEqual(dimensions,[size,size]);
  }
- await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
  await context.setOffline(true);
  await page.reload();
  await expected(page,'#network',/Network: offline/);
  await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
- await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
  await page.getByRole('button',{name:'Pause listening'}).click();
@@ -243,9 +250,9 @@ test('Chromium: integrated adaptive rate and privacy-limited device report',asyn
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+demoPath);
  await expected(page,'#status',/Ready/);
- await page.getByRole('button',{name:'Add six sample interactions'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(page,'#counts',/Pending: 6; Speaking: 0/);
- await page.getByRole('checkbox',{name:'Adaptive speed (optional)'}).check();
+ await showPanel(page,'Settings');await page.getByRole('checkbox',{name:'Adaptive speed (optional)'}).check();
  await page.locator('#pitch').fill('1.3');
  await page.locator('#maxRate').fill('1.2');
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
@@ -255,8 +262,8 @@ test('Chromium: integrated adaptive rate and privacy-limited device report',asyn
  assert.equal(await page.evaluate(()=>window.__testSpeech[1].rate),1);
  await page.getByRole('button',{name:'Pause listening'}).click();
  await expected(page,'#counts',/Pending: 5; Speaking: 0; Completed: 1; Total: 6/);
- await page.getByLabel('Was speech audible?').selectOption('not-tested');
- await page.getByRole('button',{name:'Generate test report'}).click();
+ await showPanel(page,'Help');await page.getByLabel('Was speech audible?').selectOption('not-tested');
+ await showPanel(page,'Help');await page.getByRole('button',{name:'Generate test report'}).click();
  const raw=await page.locator('#reportText').inputValue(),report=JSON.parse(raw);
  assert.equal(report.heard,'not-tested');assert.equal(report.counts.announced,1);
  assert.deepEqual(report.localVoiceLanguages,['en-US','ms-MY']);
@@ -279,16 +286,16 @@ test('Chromium: missing Malay local voice retains interaction and permits explic
  await expected(page,'#status',/Ready/);
  await expected(page,'#voiceCapabilities',/English: available; Malay: not reported/);
  assert.equal(await page.locator('#voice option[value="remote"]').count(),0);
- await page.getByRole('button',{name:'Add English sample'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add English sample'}).click();
  await expected(page,'#counts',/Pending: 1; Speaking: 0/);
- await page.getByRole('button',{name:'Add Malay sample'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add Malay sample'}).click();
  await expected(page,'#counts',/Pending: 2; Speaking: 0/);
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
  await page.evaluate(()=>window.__testSpeech[0].onend());
  await expected(page,'#status',/Speech stopped/);
  await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 1; Total: 2/);
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
- await page.getByLabel('Local voice',{exact:true}).selectOption('en');
+ await showPanel(page,'Settings');await page.getByLabel('Local voice',{exact:true}).selectOption('en');
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,2);
  assert.equal(await page.evaluate(()=>window.__testSpeech[1].voice.voiceURI),'en');
  await page.evaluate(()=>window.__testSpeech[1].onend());
@@ -300,29 +307,29 @@ test('Chromium: packaged ordered simulation detects gap, survives reload and col
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');
  await expected(page,'#status',/Ready/);
- await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
  await expected(page,'#streamCounts',/Committed: 0/);
- await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(page,'#streamCounts',/Committed: 1; Highest seen: 1; Replay needed: no; Receipts: 1/);
- await page.getByRole('button',{name:'Simulate missing delivery'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Simulate missing delivery'}).click();
  await expected(page,'#streamCounts',/Committed: 1; Highest seen: 3; Replay needed: yes/);
  await page.reload();await expected(page,'#status',/Ready/);
- await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
  await expected(page,'#streamCounts',/Committed: 1; Highest seen: 3; Replay needed: yes/);
- await page.getByRole('button',{name:'Replay missing deliveries'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Replay missing deliveries'}).click();
  await expected(page,'#streamCounts',/Committed: 3; Highest seen: 3; Replay needed: no; Receipts: 3; Open gift streaks: 0/);
  await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0; Total: 2/);
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
  await page.getByRole('button',{name:'Pause listening'}).click();
  await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0; Total: 2/);
- await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(page,'#counts',/Pending: 3; Speaking: 0; Completed: 0; Total: 3/);
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
  await page.getByRole('button',{name:'Start or resume listening'}).click();
  for(let i=2;i<=4;i++){await waitSpeech(page,i);await page.evaluate(()=>window.__testSpeech.at(-1).onend());}
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 3; Total: 3/);
  await expected(page,'#status',/Queue drained/);
- await page.getByLabel('Simulator queue').selectOption('samples');
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('samples');
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 0; Total: 0/);
 });
 
@@ -331,23 +338,23 @@ test('Chromium: bounded automatic collection continues independently of speech p
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');
  await expected(page,'#status',/Ready/);
- await page.getByLabel('Simulator queue').selectOption('stream');
- await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(page,'#counts',/Pending: 1; Speaking: 0/);
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
  await page.getByRole('button',{name:'Pause listening'}).click();
  await expected(page,'#counts',/Pending: 1; Speaking: 0/);
- await page.getByRole('button',{name:'Start simulated collection'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Start simulated collection'}).click();
  await expected(page,'#collectionStatus',/Collecting up to 12/);
  await expected(page,'#streamCounts',/Committed: (?:[3-9]|1[0-3]);/);
- await page.getByRole('button',{name:'Stop simulated collection'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Stop simulated collection'}).click();
  await expected(page,'#collectionStatus',/Collection stopped\./);
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
  const before=await page.locator('#streamCounts').textContent();
  await page.waitForTimeout(1200);
  assert.equal(await page.locator('#streamCounts').textContent(),before);
  await page.reload();await expected(page,'#status',/Ready/);
- await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
  await expected(page,'#streamCounts',new RegExp(before.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&')));
  await expected(page,'#collectionStatus',/Collection stopped/);
 });
@@ -359,27 +366,27 @@ test('Chromium: continuous listening resumes for newly committed cross-tab deliv
  for(const page of [listener,collector]){
   await page.goto(origin+'/demo/index.html');
   await expected(page,'#status',/Ready/);
-  await page.getByLabel('Simulator queue').selectOption('stream');
+  await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
  }
  await listener.getByLabel('Keep listening when the queue is empty').check();
  await listener.getByRole('button',{name:'Start or resume listening'}).click();
  await expected(listener,'#status',/Waiting for new interactions/);
  await collector.getByRole('button',{name:'Start or resume listening'}).click();
  await expected(collector,'#status',/Another tab is listening/);
- await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(collector,'Activity');await collector.getByRole('button',{name:'Receive next simulated event'}).click();
  await waitSpeech(listener,1);
  await listener.evaluate(()=>window.__testSpeech.at(-1).onend());
  await expected(listener,'#counts',/Pending: 0; Speaking: 0; Completed: 1; Total: 1/);
  await expected(listener,'#status',/Waiting for new interactions/);
- await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(collector,'Activity');await collector.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(collector,'#streamCounts',/Committed: 2/);
- await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(collector,'Activity');await collector.getByRole('button',{name:'Receive next simulated event'}).click();
  await waitSpeech(listener,2);
  await listener.evaluate(()=>window.__testSpeech.at(-1).onend());
  await expected(listener,'#status',/Waiting for new interactions/);
  await listener.getByRole('button',{name:'Pause listening'}).click();
  await expected(listener,'#status',/Paused/);
- await collector.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(collector,'Activity');await collector.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(collector,'#counts',/Pending: 1; Speaking: 0; Completed: 2; Total: 3/);
  await collector.getByRole('button',{name:'Start or resume listening'}).click();
  await waitSpeech(collector,1);
@@ -397,26 +404,26 @@ test('Chromium: packaged history renders literal text, filters states and isolat
   const l=createLedger('nooir-integrated-feasibility-v1');
   try{for(let i=0;i<21;i++)await l.receive({sessionId:'demo',eventId:'history-'+i,text:'<b>literal '+i+'</b>'});}finally{l.db.close();}
  });
- await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Refresh interaction history'}).click();
  await expected(page,'#historyStatus',/20 interactions shown/);
  assert.equal(await page.locator('#historyItems li').count(),20);
  assert.equal(await page.locator('#historyItems b').count(),0);
  assert.ok((await page.locator('#historyItems').textContent()).includes('<b>literal 20</b>'));
- await page.getByRole('button',{name:'Show older interactions'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Show older interactions'}).click();
  await expected(page,'#historyStatus',/1 interactions shown/);
- await page.getByLabel('Playback status').selectOption('announced');
- await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await showPanel(page,'Activity');await page.getByLabel('Playback status').selectOption('announced');
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Refresh interaction history'}).click();
  await expected(page,'#historyStatus',/0 interactions shown/);
- await page.getByLabel('Simulator queue').selectOption('stream');
- await page.getByLabel('Playback status').selectOption('all');
- await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByLabel('Playback status').selectOption('all');
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Receive next simulated event'}).click();
  await expected(page,'#streamCounts',/Committed: 1/);
- await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Refresh interaction history'}).click();
  await expected(page,'#historyReceipts',/Unique delivery receipts: 1; Stored: 1/);
  assert.equal(await page.locator('#historyItems li').count(),1);
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
  await page.reload();await expected(page,'#status',/Ready/);
- await page.getByRole('button',{name:'Refresh interaction history'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Refresh interaction history'}).click();
  await expected(page,'#historyStatus',/20 interactions shown/);
 });
 
@@ -424,7 +431,7 @@ test('Chromium: bilingual typed creator commands use real controls; audience tex
  const browser=await chromium.launch();t.after(()=>browser.close());
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
- async function command(text,pattern){await page.getByLabel('Your command').fill(text);await page.getByRole('button',{name:'Run creator command'}).click();await expected(page,'#commandStatus',pattern);}
+ async function command(text,pattern){await showPanel(page,'Assistant');await page.getByLabel('Your command').fill(text);await showPanel(page,'Assistant');await page.getByRole('button',{name:'Run creator command'}).click();await expected(page,'#commandStatus',pattern);}
  await command('Laju sikit',/Speech speed: 1.1/);
  assert.equal(await page.locator('#rate').inputValue(),'1.1');
  await command('Perlahan sikit',/Speech speed: 1.0/);
@@ -463,8 +470,8 @@ test('Chromium: local microphone preview requires consent, excludes playback, an
  });
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
  assert.equal(await page.getByRole('button',{name:'Speak one command'}).isDisabled(),true);
- await page.getByLabel('I agree to use the microphone for a one-command local recognition test.').check();
- await page.getByRole('button',{name:'Speak one command'}).click();
+ await showPanel(page,'Assistant');await page.getByLabel('I agree to use the microphone for a one-command local recognition test.').check();
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Speak one command'}).click();
  await page.waitForFunction(()=>!!window.__recognizer);
  assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
  assert.equal(await page.getByRole('button',{name:'Run creator command'}).isDisabled(),true);
@@ -473,7 +480,7 @@ test('Chromium: local microphone preview requires consent, excludes playback, an
  assert.equal(await page.locator('#rate').inputValue(),'1');
  assert.equal(await page.getByLabel('Your command').inputValue(),'Laju sikit');
  assert.equal(await page.getByRole('button',{name:'Speak one command'}).isDisabled(),true);
- await page.getByRole('button',{name:'Run creator command'}).click();
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Run creator command'}).click();
  await expected(page,'#commandStatus',/Speech speed: 1.1/);
  assert.equal(await page.locator('#rate').inputValue(),'1.1');
 });
@@ -483,18 +490,18 @@ test('Chromium: spoken command feedback is explicit, exclusive and does not ackn
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage(),other=await context.newPage();
  for(const p of [page,other]){await p.goto(origin+'/demo/index.html');await expected(p,'#status',/Ready/);}
- await page.getByRole('button',{name:'Add English sample'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add English sample'}).click();
  await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
- await page.getByLabel('Your command').fill('pending');
- await page.getByRole('button',{name:'Run creator command'}).click();
+ await showPanel(page,'Assistant');await page.getByLabel('Your command').fill('pending');
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Run creator command'}).click();
  await expected(page,'#commandStatus',/1 pending/);
  assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
- await page.getByRole('button',{name:'Read command response aloud'}).click();await waitSpeech(page,1);
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Read command response aloud'}).click();await waitSpeech(page,1);
  assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
  await other.getByRole('button',{name:'Start or resume listening'}).click();await expected(other,'#status',/Another tab is listening/);
  assert.ok((await page.evaluate(()=>window.__testSpeech[0].text)).includes('1 pending'));
- await page.getByRole('button',{name:'Stop command response'}).click();await expected(page,'#feedbackStatus',/Response stopped/);
- await page.getByRole('button',{name:'Refresh queue counts'}).click();await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Stop command response'}).click();await expected(page,'#feedbackStatus',/Response stopped/);
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Refresh queue counts'}).click();await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
  await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,2);
  await page.evaluate(()=>window.__testSpeech.at(-1).onend());
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1/);
@@ -504,20 +511,20 @@ test('Chromium: Malay command response keeps its language even if next-command s
  const browser=await chromium.launch();t.after(()=>browser.close());
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
- await page.getByRole('button',{name:'Add English sample'}).click();await expected(page,'#counts',/Pending: 1/);
- await page.getByLabel('Command response language').selectOption('ms-MY');
- await page.getByLabel('Your command').fill('how many pending?');
- await page.getByRole('button',{name:'Run creator command'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add English sample'}).click();await expected(page,'#counts',/Pending: 1/);
+ await showPanel(page,'Assistant');await page.getByLabel('Command response language').selectOption('ms-MY');
+ await showPanel(page,'Assistant');await page.getByLabel('Your command').fill('how many pending?');
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Run creator command'}).click();
  await expected(page,'#commandStatus',/1 belum dibaca/);
  assert.equal(await page.locator('#commandStatus').getAttribute('lang'),'ms-MY');
- await page.getByLabel('Command response language').selectOption('en-US');
- await page.getByRole('button',{name:'Read command response aloud'}).click();
+ await showPanel(page,'Assistant');await page.getByLabel('Command response language').selectOption('en-US');
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Read command response aloud'}).click();
  await waitSpeech(page,1);
  assert.equal(await page.evaluate(()=>window.__testSpeech[0].lang),'ms-MY');
  assert.ok((await page.evaluate(()=>window.__testSpeech[0].text)).includes('1 belum dibaca'));
  await page.evaluate(()=>window.__testSpeech[0].onend());await expected(page,'#feedbackStatus',/completion callback/);
- await page.getByLabel('Your command').fill('Laju sikit');
- await page.getByRole('button',{name:'Run creator command'}).click();
+ await showPanel(page,'Assistant');await page.getByLabel('Your command').fill('Laju sikit');
+ await showPanel(page,'Assistant');await page.getByRole('button',{name:'Run creator command'}).click();
  await expected(page,'#commandStatus',/Speech speed: 1.1/);
  assert.equal(await page.locator('#commandStatus').getAttribute('lang'),'en-US');
  await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
@@ -529,7 +536,7 @@ test('Chromium: creator dashboard mobile reflow, desktop layout, real counters a
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
  assert.equal(await page.locator('#statPending').textContent(),'0');
  assert.equal(await page.getByRole('navigation',{name:'Main navigation'}).count(),1);
- await page.getByRole('button',{name:'Add six sample interactions'}).click();await expected(page,'#counts',/Pending: 6/);
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();await expected(page,'#counts',/Pending: 6/);
  assert.equal(await page.locator('#statPending').textContent(),'6');
  assert.equal(await page.locator('#statTotal').textContent(),'6');
  await page.getByRole('link',{name:'Dashboard',exact:true}).click();
@@ -548,8 +555,45 @@ test('Chromium: creator dashboard mobile reflow, desktop layout, real counters a
  await page.setViewportSize({width:320,height:720});await noOverflow();
  await page.setViewportSize({width:1280,height:900});await noOverflow();await page.evaluate(()=>window.scrollTo(0,0));await screenshot('desktop-dark');
  await page.emulateMedia({colorScheme:'light'});await screenshot('desktop-light');
- await page.getByLabel('Simulator queue').selectOption('stream');
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');
  await expected(page,'#sessionLabel',/Ordered LIVE simulation/);
  await expected(page,'#counts',/Total: 0/);
  assert.equal(await page.locator('#statTotal').textContent(),'0');
+});
+
+test('Chromium: dedicated navigation keeps playback running, exposes only relevant controls and restores route on reload',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ assert.equal(await page.getByRole('link',{name:'Dashboard',exact:true}).getAttribute('aria-current'),'page');
+ assert.equal(await page.locator('#assistant').isVisible(),false);
+ assert.equal(await page.locator('#voice-settings').isVisible(),false);
+ assert.equal(await page.locator('#add').isVisible(),true);
+ assert.equal(await page.locator('#collectStart').isVisible(),false);
+ await page.getByLabel('Simulator queue').selectOption('stream');
+ assert.equal(await page.locator('#add').isVisible(),false);
+ assert.equal(await page.locator('#collectStart').isVisible(),true);
+ assert.equal(await page.locator('#simulateGap').isVisible(),false);
+ await showPanel(page,'Activity');
+ assert.equal(await page.locator('#simulateGap').isVisible(),true);
+ assert.equal(await page.locator('#history').isVisible(),true);
+ await page.getByRole('button',{name:'Receive next simulated event'}).click();await expected(page,'#counts',/Pending: 1/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ await showPanel(page,'Assistant');
+ assert.equal(await page.locator('#activity').isVisible(),false);
+ assert.equal(await page.locator('#pause').isEnabled(),true);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),1);
+ await page.getByRole('button',{name:'Pause listening'}).click();await expected(page,'#status',/Paused/);
+ await showPanel(page,'Settings');
+ assert.equal(await page.locator('#voice-settings').isVisible(),true);
+ await page.reload();await expected(page,'#status',/Ready/);
+ assert.equal(await page.getByRole('link',{name:'Settings',exact:true}).getAttribute('aria-current'),'page');
+ await showPanel(page,'Help');assert.equal(await page.locator('#install-heading').isVisible(),true);
+ await page.addScriptTag({path:require.resolve('axe-core')});
+ for(const name of ['Dashboard','Activity','Assistant','Settings','Help']){
+  await showPanel(page,name);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'horizontal overflow '+name);
+  const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
+  assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],name);
+ }
 });
