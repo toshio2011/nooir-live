@@ -24,7 +24,7 @@ function record(kind,detail=''){
 }
 const status=text=>{$('status').textContent=text;};
 const routes=new Set(['dashboard','activity','assistant','settings','help']);
-let activeView='dashboard';
+let activeView='dashboard',recentVersion=0;
 function syncView(){
  document.body.classList.add('app-routed');document.body.dataset.page=activeView;
  for(const panel of document.querySelectorAll('[data-view]'))panel.hidden=!panel.dataset.view.split(' ').includes(activeView);
@@ -39,6 +39,8 @@ function route(focus=false){
  if(hash==='main'&&focus)return;
  activeView=routes.has(hash)?hash:'dashboard';
  syncView();
+ if(ready&&activeView==='dashboard')void refreshRecent();
+ if(activeView!=='assistant'){cancelMic();stopFeedback();}
  if(focus){
   const target=activeView==='settings'?$('voice-settings'):$((activeView==='dashboard')?'dashboard':activeView);
   const heading=target?.querySelector('h1,h2');
@@ -89,15 +91,40 @@ function controls(){
  $('micCancel').disabled=!mic||mic.signal.aborted;
  $('micLanguage').disabled=!!mic;
  $('micConsent').disabled=!!mic;
+ $('recentRefresh').disabled=!ready;
  $('historyRefresh').disabled=!ready||historyBusy;
  $('historyOlder').disabled=!ready||historyBusy||historyBefore===null;
 }
+async function refreshRecent(){
+ if(!ready||activeView!=='dashboard')return;
+ const version=++recentVersion,selected=session;
+ try{
+  const result=await ledger.history(selected,{limit:5});
+  if(version!==recentVersion||session!==selected||activeView!=='dashboard')return;
+  const rows=result.items.map(row=>{
+   const li=document.createElement('li');
+   const marker=document.createElement('span');marker.className='event-marker';marker.setAttribute('aria-hidden','true');marker.textContent='↗';
+   const body=document.createElement('div');body.className='event-body';
+   const meta=document.createElement('span');meta.className='event-state';meta.textContent={pending:'Pending',speaking:'Speaking',announced:'Completed callback'}[row.state];
+   const message=document.createElement('span');message.className='event-text';message.lang=row.lang;message.textContent=row.text;
+   body.append(meta,message);li.append(marker,body);return li;
+  });
+  $('recentItems').replaceChildren(...rows);
+  $('recentStatus').textContent=rows.length?'Latest '+rows.length+' queued announcements · newest first.':'No interactions yet. Add samples or start simulated collection.';
+ }catch{
+  if(version===recentVersion&&session===selected&&activeView==='dashboard'){
+   $('recentItems').replaceChildren();$('recentStatus').textContent='Recent interactions unavailable. Refresh to retry.';
+  }
+ }
+}
+$('recentRefresh').onclick=()=>refreshRecent();
 async function refresh(){
  const version=++refreshVersion;
  try{
   const c=await ledger.counts(session);
   if(version===refreshVersion){latestCounts=c;$('counts').textContent='Pending: '+c.pending+'; Speaking: '+c.speaking+'; Completed: '+c.announced+'; Total: '+c.total;
    for(const [id,key] of [['statPending','pending'],['statSpeaking','speaking'],['statCompleted','announced'],['statTotal','total']])$(id).textContent=String(c[key]);
+   if(activeView==='dashboard')void refreshRecent();
   }
  }catch(e){if(version===refreshVersion){latestCounts=null;$('counts').textContent='Unable to read queue counts: '+(e.name||'Error');for(const id of ['statPending','statSpeaking','statCompleted','statTotal'])$(id).textContent='—';}}
 }
@@ -210,6 +237,7 @@ async function streamAction(action){
 $('queueMode').onchange=async()=>{
  if(run||adding||streamBusy||collection||mic||feedback)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
+ recentVersion++;$('recentItems').replaceChildren();$('recentStatus').textContent='Loading selected session…';
  $('sessionLabel').textContent=session===streamSession?'Ordered LIVE simulation':'Original speech samples';
  resetHistory();controls();await refresh();await refreshStream();
 };
