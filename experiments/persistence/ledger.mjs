@@ -15,6 +15,8 @@ export function createLedger(name) {
     streams:'streamId',
     frames:'[streamId+sequence],streamId'
   });
+  // Index history by session and insertion sequence; no full-table scan.
+  db.version(4).stores({events:'++seq,&[sessionId+eventId],[sessionId+state+seq],sessionId,[sessionId+seq]'});
   const events = db.table('events');
   const validate = input => {
     if (!input || typeof input.sessionId !== 'string' || !input.sessionId ||
@@ -68,5 +70,16 @@ export function createLedger(name) {
       return {pending,speaking,announced,total};
     });
   }
-  return {db,receive,claimNext,settle,recover,counts};
+  async function history(session,{state='all',before=null,limit=20}={}){
+    if(typeof session!=='string'||!session||!['all','pending','speaking','announced'].includes(state)||
+       !Number.isSafeInteger(limit)||limit<1||limit>100||
+       (before!==null&&(!Number.isSafeInteger(before)||before<1)))throw new TypeError('Invalid history query');
+    const prefix=state==='all'?[session]:[session,state];
+    const index=state==='all'?'[sessionId+seq]':'[sessionId+state+seq]';
+    const rows=await events.where(index).between([...prefix,Dexie.minKey],[...prefix,before??Dexie.maxKey],true,before===null).reverse().limit(limit+1).toArray();
+    const more=rows.length>limit;
+    const items=rows.slice(0,limit).map(({seq,text,lang,state,attempt})=>({seq,text,lang,state,attempt}));
+    return {items,nextBefore:more?items.at(-1).seq:null};
+  }
+  return {db,receive,claimNext,settle,recover,counts,history};
 }
