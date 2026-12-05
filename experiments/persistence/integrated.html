@@ -42,6 +42,13 @@ button,select,input{font:inherit;min-height:44px;max-width:100%}button{padding:.
 <button id="start" disabled>Start or resume listening</button><button id="pause" disabled>Pause listening</button>
 </fieldset>
 <p>Only one tab can play this queue at a time. Start recovers unfinished claims after an interruption; an interrupted announcement may repeat. Enable continuous listening before pressing Start to wait for new interactions. Pause stops listening, not collection. Without continuous listening, press Start again when new items arrive. Reload requires an explicit restart. A speech completion callback does not prove the sound was audible.</p>
+<section aria-labelledby="command-heading"><h2 id="command-heading">Creator commands — text test</h2>
+<p>Type a command in English or Malay. This local test does not use the microphone or recognize speech. Audience messages cannot activate these controls.</p>
+<form id="commandForm"><label for="commandText">Your command</label><input id="commandText" maxlength="160" autocomplete="off" type="text">
+<button id="commandSubmit" type="submit" disabled>Run creator command</button></form>
+<p id="commandStatus" role="status">Ready for a typed command after storage opens.</p>
+<details><summary>Supported command examples</summary><p>Pause reading / <span lang="ms">Berhenti baca</span>; Resume reading / <span lang="ms">Sambung baca</span>; Faster / <span lang="ms">Laju sikit</span>; Slower / <span lang="ms">Perlahan sikit</span>; Volume up / <span lang="ms">Kuat sikit</span>; Volume down / <span lang="ms">Volume turun</span>; Pending / <span lang="ms">Berapa komen belum baca</span>; Status / <span lang="ms">Status bacaan</span>; Help / <span lang="ms">Bantuan</span>.</p></details>
+</section>
 <section aria-labelledby="history-heading"><h2 id="history-heading">Interaction history</h2>
 <p>Local speech queue history for the selected simulator. Completed means a speech completion callback, not verified audible output. Refresh to see current states; history never starts speech.</p>
 <label for="historyFilter">Playback status</label><select id="historyFilter"><option value="all">All interactions</option><option value="pending">Pending</option><option value="speaking">Speaking</option><option value="announced">Completed callback</option></select>
