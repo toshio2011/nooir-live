@@ -1,8 +1,12 @@
 import {createLedger} from './ledger.mjs';
 import {createPlayback} from './playback.mjs';
+import {receiveFrame,streamStatus} from './replay.mjs';
+import {deliveryCounts} from './delivery.mjs';
 const $=id=>document.getElementById(id);
-const ledger=createLedger('nooir-integrated-feasibility-v1'),session='demo';
-const lockName='nooir-integrated-feasibility-v1:demo:playback';
+const ledger=createLedger('nooir-integrated-feasibility-v1');
+const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
+let session='demo',player=null,streamBusy=false;
+const lockName=()=> 'nooir-integrated-feasibility-v1:'+session+':playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
@@ -36,9 +40,11 @@ function loadVoices(){
  $('voiceCapabilities').textContent='Reported local voices: '+available.length+'; English: '+(has('en')?'available':'not reported')+'; Malay: '+(has('ms')?'available':'not reported')+'. An explicit local voice can be selected as a fallback.';
 }
 function controls(){
- for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding;
+ for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
+ $('queueMode').disabled=!ready||adding||streamBusy||!!run;
+ for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||session!==streamSession;
  $('refresh').disabled=!ready;
- $('start').disabled=!ready||!locks||!synth||!!run||adding;
+ $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy;
  $('pause').disabled=!run||run.paused;
 }
 async function refresh(){
@@ -79,7 +85,49 @@ async function speak(row,{signal}){
   try{synth.speak(u);}catch(e){lastSpeechError='speak-threw';record('speech-error',lastSpeechError);finish(e,true);}
  });
 }
-const player=createPlayback({ledger,session,speak,onStatus:()=>{void refresh();}});
+function syntheticFrame(sequence){
+ const raw={platform:'simulator',sessionId:'ordered-demo',deliveryId:'d'+sequence,type:'comment',actor:'Aina',text:'Hai, sample '+sequence,lang:'ms-MY'};
+ const slot=(sequence-1)%4;
+ if(slot===1)Object.assign(raw,{type:'gift',actor:'Mira',giftName:'ros',quantity:2,streakId:'s'+(sequence-1),streakState:'update'});
+ if(slot===2)Object.assign(raw,{type:'gift',actor:'Mira',giftName:'ros',quantity:5,streakId:'s'+(sequence-2),streakState:'final'});
+ if(slot===3)Object.assign(raw,{type:'follow',actor:'Farah',lang:'en-US'});
+ return {streamId,sequence,raw};
+}
+async function refreshStream(){
+ if(session!==streamSession){$('streamCounts').textContent='Select Ordered LIVE simulation to use these controls.';return;}
+ const a=await streamStatus(ledger,streamId),d=await deliveryCounts(ledger,streamSession);
+ if(session!==streamSession)return;
+ $('streamCounts').textContent='Committed: '+a.committed+'; Highest seen: '+a.highestSeen+'; Replay needed: '+(a.needsReplay?'yes':'no')+'; Receipts: '+d.total+'; Open gift streaks: '+d.openStreaks;
+}
+async function streamAction(action){
+ if(!ready||streamBusy||session!==streamSession)return;
+ streamBusy=true;controls();
+ try{
+  const a=await streamStatus(ledger,streamId);
+  if(action==='gap'){
+   const r=await receiveFrame(ledger,syntheticFrame(a.expected+1));
+   $('streamStatus').textContent=r.kind==='gap'?'Gap detected. Replay from '+r.expected+'.':'Unexpected disposition: '+r.kind;
+  }else{
+   const end=action==='replay'?Math.min(a.highestSeen,a.expected+19):a.expected;
+   let count=0;
+   for(let seq=a.expected;seq<=end;seq++){
+    const r=await receiveFrame(ledger,syntheticFrame(seq));
+    if(!r.acknowledge)throw new Error('Delivery blocked');
+    count++;
+   }
+   $('streamStatus').textContent=count+' simulated delivery receipt(s) recorded or replayed.';
+  }
+ }catch(e){$('streamStatus').textContent='Simulation stopped. Check storage or replay status.';}
+ finally{streamBusy=false;controls();await refresh();await refreshStream();}
+}
+$('queueMode').onchange=async()=>{
+ if(run||adding||streamBusy)return;
+ session=$('queueMode').value==='stream'?streamSession:'demo';
+ controls();await refresh();await refreshStream();
+};
+$('receiveNext').onclick=()=>streamAction('next');
+$('simulateGap').onclick=()=>streamAction('gap');
+$('replayGap').onclick=()=>streamAction('replay');
 async function addSamples(samples){
  if(adding||!ready)return;adding=true;controls();let stored=0;
  try{
@@ -93,12 +141,13 @@ async function addSamples(samples){
 $('add').onclick=()=>addSamples([['Aina says hello.','en-US'],['Mira menghantar lima bunga ros.','ms-MY'],['Farah started following.','en-US'],['Amir bertanya, buku apa itu?','ms-MY'],['Aina says hello.','en-US'],['Thank you for following, Lee.','en-US']]);
 $('addEnglish').onclick=()=>addSamples([['Hello, thank you for joining.','en-US']]);
 $('addMalay').onclick=()=>addSamples([['Selamat datang, terima kasih sebab singgah.','ms-MY']]);
-$('refresh').onclick=()=>{void refresh();};
+$('refresh').onclick=()=>{void refresh();void refreshStream();};
 $('start').onclick=async()=>{
- if(run||!ready||!locks||!synth)return;
+ if(run||!ready||!locks||!synth||streamBusy)return;
+ player=createPlayback({ledger,session,speak,onStatus:()=>{void refresh();}});
  const token={paused:false};run=token;controls();
  try{
-  await locks.request(lockName,{ifAvailable:true},async lock=>{
+  await locks.request(lockName(),{ifAvailable:true},async lock=>{
    if(!lock){status('Another tab is listening. Pause that tab before starting here.');return;}
    if(token.paused){status('Paused.');return;}
    const recovered=await ledger.recover(session);
@@ -111,9 +160,9 @@ $('start').onclick=async()=>{
  }catch(e){status('Cannot start listening: '+(e.name||'Error'));}
  finally{if(run===token)run=null;controls();await refresh();}
 };
-$('pause').onclick=()=>{if(!run)return;run.paused=true;controls();void player.pause();};
+$('pause').onclick=()=>{if(!run)return;run.paused=true;controls();void player?.pause();};
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
 try{
- await ledger.db.open();ready=true;await refresh();controls();
+ await ledger.db.open();ready=true; $('queueMode').value='samples';await refresh();controls();
  status(!locks?'Web Locks unavailable; playback disabled to prevent concurrent speech.':!synth?'Speech synthesis unavailable. Samples can still be stored.':'Ready. Add samples, then start listening.');
 }catch(e){status('Storage unavailable: '+(e.name||'Error'));}
