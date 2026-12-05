@@ -20,8 +20,8 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-const pwaAssets=['commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+const pwaAssets=['recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -447,4 +447,33 @@ test('Chromium: bilingual typed creator commands use real controls; audience tex
  await expected(page,'#status',/Waiting for new interactions/);
  await command('Berhenti baca',/Pause requested/);
  await expected(page,'#status',/Paused/);
+});
+
+test('Chromium: local microphone preview requires consent, excludes playback, and never auto-dispatches',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ await context.addInitScript(()=>{
+  class Recognition{
+   static async available(options){return options.processLocally?'available':'unavailable';}
+   processLocally=false;
+   start(){window.__recognizer=this;}
+   abort(){this.onend?.();}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:Recognition});
+ });
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ assert.equal(await page.getByRole('button',{name:'Speak one command'}).isDisabled(),true);
+ await page.getByLabel('I agree to use the microphone for a one-command local recognition test.').check();
+ await page.getByRole('button',{name:'Speak one command'}).click();
+ await page.waitForFunction(()=>!!window.__recognizer);
+ assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
+ assert.equal(await page.getByRole('button',{name:'Run creator command'}).isDisabled(),true);
+ await page.evaluate(()=>window.__recognizer.onresult({resultIndex:0,results:[Object.assign([{transcript:'Laju sikit'}],{isFinal:true})]}));
+ await expected(page,'#micStatus',/ready for review/);
+ assert.equal(await page.locator('#rate').inputValue(),'1');
+ assert.equal(await page.getByLabel('Your command').inputValue(),'Laju sikit');
+ assert.equal(await page.getByRole('button',{name:'Speak one command'}).isDisabled(),true);
+ await page.getByRole('button',{name:'Run creator command'}).click();
+ await expected(page,'#commandStatus',/Speech speed: 1.1/);
+ assert.equal(await page.locator('#rate').inputValue(),'1.1');
 });
