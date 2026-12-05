@@ -42,7 +42,7 @@ function loadVoices(){
 function controls(){
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
  $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection;
- for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession;
+ for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectionLimit').disabled=!!collection||session!==streamSession;
  $('collectStart').disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectStop').disabled=!collection||collection.stopped;
@@ -132,9 +132,19 @@ $('queueMode').onchange=async()=>{
  session=$('queueMode').value==='stream'?streamSession:'demo';
  controls();await refresh();await refreshStream();
 };
-$('receiveNext').onclick=()=>streamAction('next');
-$('simulateGap').onclick=()=>streamAction('gap');
-$('replayGap').onclick=()=>streamAction('replay');
+async function manualAction(action){
+ if(collection||streamBusy||!ready||session!==streamSession)return;
+ if(!locks){$('streamStatus').textContent='Collection requires Web Locks.';return;}
+ try{
+  await locks.request('nooir-ordered-demo:collection',{ifAvailable:true},async lock=>{
+   if(!lock){$('streamStatus').textContent='Another tab owns simulated collection.';return;}
+   if(!collection)await streamAction(action);
+  });
+ }catch{$('streamStatus').textContent='Could not acquire collection ownership.';}
+}
+$('receiveNext').onclick=()=>manualAction('next');
+$('simulateGap').onclick=()=>manualAction('gap');
+$('replayGap').onclick=()=>manualAction('replay');
 // A separate collection lock prevents two tabs generating the same batch.
 // Playback ownership is independent, so pausing speech never stops collection.
 function stopCollection(){
