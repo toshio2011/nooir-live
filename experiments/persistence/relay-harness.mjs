@@ -77,6 +77,7 @@ try{
  config=await r.json();
  if(config.sessionId!==config.streamId||typeof config.streamId!=='string')throw Error('invalid session');
  session=JSON.stringify(['simulator',config.sessionId]);
+ $('relayStorage').textContent=config.durable===true?'File-backed relay: unacknowledged synthetic events survive restart. Reopen the page after relay restart.':'Memory relay: closing the relay loses unacknowledged server events.';
  await ledger.db.open();ready=true;controls();await refresh();
  $('connection').textContent=navigator.locks?'Disconnected. Connect to receive synthetic interactions.':'Web Locks unavailable; connection and playback disabled.';
 }catch{$('connection').textContent='Local harness unavailable.';}
