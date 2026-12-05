@@ -8,15 +8,24 @@ async function fingerprint(value){
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
 }
-export async function receiveDelivery(ledger,raw){
+export async function prepareDelivery(raw){
  const n=normalizeEvent(raw);
  const sessionId=n.event?.sessionId||n.sessionId;
  const deliveryId=n.deliveryId;
- if(!sessionId||!deliveryId)return {...n,recorded:false};
+ if(!sessionId||!deliveryId)return {invalid:{...n,recorded:false}};
  const streak=(n.kind==='deferred'||n.kind==='announcement')&&raw.type==='gift'&&typeof raw.streakId==='string'?
    {streakId:raw.streakId,quantity:raw.quantity,state:raw.streakState,actor:raw.actor,giftName:raw.giftName}:null;
  const digest=await fingerprint({normalized:n,streak});
  const identity=streak?await fingerprint([streak.actor,streak.giftName]):null;
+ return {n,sessionId,deliveryId,streak,digest,identity};
+}
+export async function receiveDelivery(ledger,raw){
+ return commitDelivery(ledger,await prepareDelivery(raw));
+}
+// Prepared data must come from prepareDelivery; internal transaction helper.
+export async function commitDelivery(ledger,prepared){
+ if(prepared.invalid)return prepared.invalid;
+ const {n,sessionId,deliveryId,streak,digest,identity}=prepared;
  const deliveries=ledger.db.table('deliveries'),streaks=ledger.db.table('streaks'),events=ledger.db.table('events');
  return ledger.db.transaction('rw',deliveries,streaks,events,async()=>{
   const key=[sessionId,deliveryId];
