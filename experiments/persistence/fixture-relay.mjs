@@ -44,7 +44,7 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-'+random
   if(req.method==='GET'&&url.pathname==='/frames'){
    const after=integer('after');
    if(spool){try{const {status,...body}=spool.read(after);send(res,status,body);}catch{send(res,503,{error:'spool-unavailable'});}return;}
-   if(!Number.isSafeInteger(after)||after<0||after>highest){send(res,400,{error:'invalid-cursor'});return;}
+   if(!Number.isSafeInteger(after)||after<0||after>highest||after>offered){send(res,400,{error:'invalid-cursor'});return;}
    if(after<acknowledged){send(res,409,{error:'replay-unavailable',acknowledged,highest});return;}
    const result=frames.filter(f=>f.sequence>after).slice(0,32);
    if(result.length)offered=Math.max(offered,result.at(-1).sequence);
