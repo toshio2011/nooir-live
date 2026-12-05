@@ -40,3 +40,9 @@ test('request timeout retries within budget and stop cancels backoff',async()=>{
  const q=createRelayPoller({pull:async()=>({kind:'network-error'}),baseMs:30000,maxMs:30000,onStatus:s=>{if(s.state==='retrying')retry();}});
  const running=q.start();await waiting;assert.equal(await q.stop(),'stopped');assert.equal(await running,'stopped');
 });
+
+test('stop during connecting status never initiates a network request',async()=>{
+ let calls=0;
+ const p=createRelayPoller({pull:async()=>{calls++;return {kind:'received',committed:0,count:0};},onStatus:s=>{if(s.state==='connecting')void p.stop();}});
+ assert.equal(await p.start(),'stopped');assert.equal(calls,0);
+});
