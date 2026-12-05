@@ -1,0 +1,11 @@
+{
+  "name": "nooir-hosted-relay-local-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test worker.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
