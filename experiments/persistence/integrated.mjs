@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
 let session='demo',player=null,streamBusy=false;
-const lockName=()=> 'nooir-integrated-feasibility-v1:'+session+':playback';
+const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
 let ready=false,adding=false,run=null,refreshVersion=0;
@@ -95,9 +95,11 @@ function syntheticFrame(sequence){
 }
 async function refreshStream(){
  if(session!==streamSession){$('streamCounts').textContent='Select Ordered LIVE simulation to use these controls.';return;}
+ try{
  const a=await streamStatus(ledger,streamId),d=await deliveryCounts(ledger,streamSession);
  if(session!==streamSession)return;
  $('streamCounts').textContent='Committed: '+a.committed+'; Highest seen: '+a.highestSeen+'; Replay needed: '+(a.needsReplay?'yes':'no')+'; Receipts: '+d.total+'; Open gift streaks: '+d.openStreaks;
+ }catch{if(session===streamSession)$('streamCounts').textContent='Unable to read stream state.';}
 }
 async function streamAction(action){
  if(!ready||streamBusy||session!==streamSession)return;
