@@ -2,6 +2,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {startFixtureRelay} from '../persistence/fixture-relay.mjs';
+import {startHarness} from '../persistence/relay-harness-server.mjs';
 import {readFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {chromium,firefox,webkit} from 'playwright';
@@ -708,4 +709,29 @@ test('Chromium: polling controller receives successive real HTTP batches without
  await page.waitForTimeout(100);
  const pending=await (await fetch(relay.base+'/frames?after=3',{headers:{Authorization:'Bearer '+relay.token}})).json();
  assert.equal(pending.acknowledged,3);assert.equal(pending.frames.length,1);
+});
+
+test('Chromium: standalone local harness receives real HTTP interactions while listening is paused and recovers across reload',async t=>{
+ const app=await startHarness();t.after(()=>app.close());
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(app.origin);
+ await expected(page,'#connection',/Disconnected/);
+ await page.getByRole('button',{name:'Connect synthetic relay'}).click();
+ await expected(page,'#connection',/Connected/);
+ await page.getByRole('button',{name:'Generate one interaction'}).click();
+ await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+ await page.getByRole('button',{name:'Start listening'}).click();await waitSpeech(page,1);
+ await page.getByRole('button',{name:'Pause listening'}).click();await expected(page,'#speech',/Listening paused/);
+ await page.getByRole('button',{name:'Generate one interaction'}).click();
+ await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0/);
+ await page.getByRole('button',{name:'Disconnect relay'}).click();await expected(page,'#connection',/Disconnected/);
+ await page.reload();await expected(page,'#connection',/Disconnected/);
+ await expected(page,'#counts',/Pending: 2; Speaking: 0; Completed: 0/);
+ await page.getByRole('button',{name:'Connect synthetic relay'}).click();await expected(page,'#connection',/stored through 2/);
+ await page.getByRole('button',{name:'Start listening'}).click();await waitSpeech(page,1);
+ await page.evaluate(()=>window.__testSpeech[0].onend());await waitSpeech(page,2);
+ await page.evaluate(()=>window.__testSpeech[1].onend());await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 2/);
+ await page.getByRole('button',{name:'Pause listening'}).click();
+ await page.getByRole('button',{name:'Disconnect relay'}).click();
 });
