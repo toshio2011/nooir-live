@@ -2,15 +2,24 @@
 // ownership for the entire drain and any recovery. No microphone or network.
 // Provider resolves only on its completion callback, rejects on error/abort;
 // on abort it must cancel audio and settle promptly. Audible completion is not
-// proven by a callback. Each invocation drains until empty, paused, or error.
-export function createPlayback({ledger,session,speak,onStatus=()=>{}}) {
+// proven by a callback. Each invocation drains until empty, paused, or error; optional waitForWork
+// keeps the owner alive while empty. Wait must settle promptly on abort.
+export function createPlayback({ledger,session,speak,waitForWork=null,onStatus=()=>{}}) {
   let active=null;
   function report(state,detail){try{onStatus({state,detail});}catch{/* observer cannot change ledger */}}
   async function drain(signal){
+    let waiting=false;
     try{
       while(!signal.aborted){
         const row=await ledger.claimNext(session);
-        if(!row){report('idle');return 'idle';}
+        if(!row){
+          if(signal.aborted)break;
+          if(!waitForWork){report('idle');return 'idle';}
+          if(!waiting){waiting=true;report('waiting');}
+          await waitForWork(signal);
+          continue;
+        }
+        if(waiting){waiting=false;report('listening');}
         let completed=false;
         if(!signal.aborted){
           try{await speak(row,{signal});completed=!signal.aborted;}
