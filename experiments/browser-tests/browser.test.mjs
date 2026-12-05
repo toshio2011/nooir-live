@@ -20,8 +20,8 @@ const files=new Map([
  ['/experiments/persistence/ledger.mjs','experiments/persistence/ledger.mjs'],
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
-for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-const pwaAssets=['recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+const pwaAssets=['feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -476,4 +476,26 @@ test('Chromium: local microphone preview requires consent, excludes playback, an
  await page.getByRole('button',{name:'Run creator command'}).click();
  await expected(page,'#commandStatus',/Speech speed: 1.1/);
  assert.equal(await page.locator('#rate').inputValue(),'1.1');
+});
+
+test('Chromium: spoken command feedback is explicit, exclusive and does not acknowledge audience events',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage(),other=await context.newPage();
+ for(const p of [page,other]){await p.goto(origin+'/demo/index.html');await expected(p,'#status',/Ready/);}
+ await page.getByRole('button',{name:'Add English sample'}).click();
+ await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+ await page.getByLabel('Your command').fill('pending');
+ await page.getByRole('button',{name:'Run creator command'}).click();
+ await expected(page,'#commandStatus',/1 pending/);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
+ await page.getByRole('button',{name:'Read command response aloud'}).click();await waitSpeech(page,1);
+ assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
+ await other.getByRole('button',{name:'Start or resume listening'}).click();await expected(other,'#status',/Another tab is listening/);
+ assert.ok((await page.evaluate(()=>window.__testSpeech[0].text)).includes('1 pending'));
+ await page.getByRole('button',{name:'Stop command response'}).click();await expected(page,'#feedbackStatus',/Response stopped/);
+ await page.getByRole('button',{name:'Refresh queue counts'}).click();await expected(page,'#counts',/Pending: 1; Speaking: 0; Completed: 0/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,2);
+ await page.evaluate(()=>window.__testSpeech.at(-1).onend());
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1/);
 });
