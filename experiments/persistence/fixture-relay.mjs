@@ -2,12 +2,14 @@ import {createServer} from 'node:http';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 // Local-only transport experiment. No platform connector, public server,
 // credentials, or durable gateway storage. One synthetic stream per instance.
-export async function startFixtureRelay({capacity=128,streamId='fixture-'+randomUUID(),browserOrigin=null}={}){
+export async function startFixtureRelay({capacity=128,streamId='fixture-'+randomUUID(),browserOrigin=null,spool=null}={}){
+ if(spool){if(typeof spool.streamId!=='string'||!['publish','read','acknowledge'].every(key=>typeof spool[key]==='function'))throw new TypeError('Invalid fixture spool');streamId=spool.streamId;}
  if(browserOrigin!==null){const u=new URL(browserOrigin);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.origin!==browserOrigin)throw new TypeError('Exact loopback browser origin required');}
  if(!Number.isSafeInteger(capacity)||capacity<1||capacity>10000)throw new TypeError('Invalid capacity');
  const token=randomBytes(32).toString('hex'),frames=[];
  let highest=0,acknowledged=0,offered=0;
  function publish(raw){
+  if(spool)return spool.publish(raw);
   if(raw?.platform!=='simulator')throw new TypeError('Synthetic events only');
   if(frames.length>=capacity)return {accepted:false,reason:'backpressure'};
   const copy=structuredClone(raw);
@@ -41,6 +43,7 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-'+random
   const integer=name=>{const value=url.searchParams.get(name);return value!==null&&/^\d+$/.test(value)?Number(value):NaN;};
   if(req.method==='GET'&&url.pathname==='/frames'){
    const after=integer('after');
+   if(spool){try{const {status,...body}=spool.read(after);send(res,status,body);}catch{send(res,503,{error:'spool-unavailable'});}return;}
    if(!Number.isSafeInteger(after)||after<0||after>highest){send(res,400,{error:'invalid-cursor'});return;}
    if(after<acknowledged){send(res,409,{error:'replay-unavailable',acknowledged,highest});return;}
    const result=frames.filter(f=>f.sequence>after).slice(0,32);
@@ -49,6 +52,7 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-'+random
   }
   if(req.method==='POST'&&url.pathname==='/ack'){
    const through=integer('through');
+   if(spool){try{const {status,...body}=spool.acknowledge(through);send(res,status,body);}catch{send(res,503,{error:'spool-unavailable'});}return;}
    if(!Number.isSafeInteger(through)||through<0||through>offered){send(res,400,{error:'invalid-ack'});return;}
    if(through>acknowledged){acknowledged=through;while(frames.length&&frames[0].sequence<=through)frames.shift();}
    send(res,200,{acknowledged});return;
