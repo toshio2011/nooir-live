@@ -23,7 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify reviewed lockfile
+        run: echo 'ecfaa15a9905d58f64d495f970be46cb1c22e22febe93857fca6281585c51827  package-lock.json' | sha256sum -c -
       - run: npm test
       - name: Capture local test dependency evidence
         run: |
