@@ -28,7 +28,9 @@ jobs:
       - name: Capture local test dependency evidence
         run: |
           npm ls --all --json > dependency-tree.json
-          npm audit --json > dependency-audit.json || echo "npm audit exit $?: inspect report; not a security clearance"
+          audit_status=0
+          npm audit --audit-level=high --json > dependency-audit.json || audit_status=$?
+          printf '%s\n' "$audit_status" > dependency-audit-exit.txt
       - uses: actions/upload-artifact@v4
         with:
           name: hosted-relay-dependency-evidence
@@ -36,5 +38,10 @@ jobs:
             experiments/hosted-relay/package-lock.json
             experiments/hosted-relay/dependency-tree.json
             experiments/hosted-relay/dependency-audit.json
+            experiments/hosted-relay/dependency-audit-exit.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Require high-severity audit gate
+        run: |
+          test "$(cat dependency-audit-exit.txt)" = 0
+          node -e 'const r=require("./dependency-audit.json"); if(r.error || !r.metadata || r.metadata.vulnerabilities.high || r.metadata.vulnerabilities.critical) process.exit(1)'
