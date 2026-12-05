@@ -1,8 +1,8 @@
 import {createServer} from 'node:http';
-import {randomBytes,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 // Local-only transport experiment. No platform connector, public server,
 // credentials, or durable gateway storage. One synthetic stream per instance.
-export async function startFixtureRelay({capacity=128,streamId='fixture-epoch'}={}){
+export async function startFixtureRelay({capacity=128,streamId='fixture-'+randomUUID()}={}){
  if(!Number.isSafeInteger(capacity)||capacity<1||capacity>10000)throw new TypeError('Invalid capacity');
  const token=randomBytes(32).toString('hex'),frames=[];
  let highest=0,acknowledged=0,offered=0;
@@ -46,12 +46,12 @@ export async function startFixtureRelay({capacity=128,streamId='fixture-epoch'}=
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  const base='http://127.0.0.1:'+server.address().port;
- return {base,token,publish,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})};
+ return {base,token,streamId,publish,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})};
 }
 // Only acknowledge a contiguous frame once browser receipt has committed.
 // Caller persists its ledger and supplies the stable stream epoch. No retries
 // or upstream claims; a failed request is visible and can be retried explicitly.
-export async function pullFixture({relay,ledger,receiveFrame,streamStatus,streamId='fixture-epoch'}){
+export async function pullFixture({relay,ledger,receiveFrame,streamStatus,streamId=relay.streamId}){
  const headers={Authorization:'Bearer '+relay.token};
  const cursor=(await streamStatus(ledger,streamId)).committed;
  const response=await fetch(relay.base+'/frames?after='+cursor,{headers});
