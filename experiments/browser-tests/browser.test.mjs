@@ -188,8 +188,10 @@ test('Chromium: packaged PWA loads offline, retains events and accepts local sam
  await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
  await context.setOffline(true);
+ assert.equal(new URL(page.url()).hash,'#activity');
  await page.reload();
  await expected(page,'#network',/Network: offline/);
+ assert.equal(await page.getByRole('link',{name:'Activity',exact:true}).getAttribute('aria-current'),'page');
  await expected(page,'#counts',/Pending: 6; Speaking: 0; Completed: 0; Total: 6/);
  await showPanel(page,'Activity');await page.getByRole('button',{name:'Add six sample interactions'}).click();
  await expected(page,'#counts',/Pending: 12; Speaking: 0; Completed: 0; Total: 12/);
