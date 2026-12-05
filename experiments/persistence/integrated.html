@@ -12,12 +12,31 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 @media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.header-inner{gap:.45rem}.header-inner nav{width:100%}.field-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:380px){nav a{padding:.45rem .55rem;font-size:.9rem}.action-row>*{flex-basis:100%}.stat{padding:.7rem}}
 @media(forced-colors:active){button.primary{border:2px solid ButtonText}.stat,.state{border:1px solid CanvasText}}
+/* Route views use the same live DOM, so navigation never restarts collection. */
+.app-routed [hidden]{display:none!important}
+.app-routed .layout{display:block}
+.app-routed .stack{display:contents}
+.app-routed[data-page="activity"] .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+nav a[aria-current="page"]{background:var(--soft);color:var(--ink);box-shadow:inset 0 -3px var(--accent)}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .hero-top h1{font-size:1.4rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .hero-top .subtle{display:none}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero{padding:1rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .hero .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.app-routed[data-page]:not([data-page="dashboard"]) .stat{padding:.45rem}
+.app-routed[data-page]:not([data-page="dashboard"]) .stat strong{font-size:1.25rem}
+@media(max-width:760px){
+ .app-routed[data-page="activity"] .layout{display:block}
+ .app-routed[data-page]:not([data-page="dashboard"]) .hero .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .header-inner nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.2rem}
+ nav a{justify-content:center;text-align:center;padding:.5rem .2rem;font-size:.78rem;overflow-wrap:anywhere}
+}
+@media(max-width:360px){.header-inner nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script type="importmap">{"imports":{"dexie":"./node_modules/dexie/dist/dexie.mjs"}}</script></head>
 <body><a class="skip" href="#main">Skip to main content</a>
-<header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 11v6M8.5 7v14M14 3v22M19.5 7v14M25 11v6"/></svg></span><div><strong>Nooir Live</strong><small>Creator companion</small></div></div><nav aria-label="Main navigation"><a href="#main">Dashboard</a><a href="#activity">Activity</a><a href="#command-heading">Assistant</a><a href="#voice-settings">Settings</a><a href="#diagnostics-heading">Help</a></nav></div></header>
+<header><div class="header-inner"><div class="brand"><span class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 11v6M8.5 7v14M14 3v22M19.5 7v14M25 11v6"/></svg></span><div><strong>Nooir Live</strong><small>Creator companion</small></div></div><nav aria-label="Main navigation"><a href="#dashboard" data-route="dashboard">Dashboard</a><a href="#activity" data-route="activity">Activity</a><a href="#assistant" data-route="assistant">Assistant</a><a href="#settings" data-route="settings">Settings</a><a href="#help" data-route="help">Help</a></nav></div></header>
 <main id="main" tabindex="-1">
-<section class="hero" aria-labelledby="dashboard-title"><div class="hero-top"><div><p class="eyebrow">Creator dashboard</p><h1 id="dashboard-title">Your LIVE, heard.</h1><p class="subtle">Listen to audience interactions, at your own pace.</p></div><span class="badge">Simulator · No LIVE connection</span></div>
+<section class="hero" id="dashboard" aria-labelledby="dashboard-title"><div class="hero-top"><div><p class="eyebrow">Creator dashboard</p><h1 id="dashboard-title">Your LIVE, heard.</h1><p class="subtle">Listen to audience interactions, at your own pace.</p></div><span class="badge">Simulator · No LIVE connection</span></div>
 <p id="sessionLabel" class="subtle">Original speech samples</p>
 <div class="stats" aria-hidden="true"><div class="stat"><strong id="statPending">–</strong><span>Pending</span></div><div class="stat"><strong id="statSpeaking">–</strong><span>Speaking</span></div><div class="stat"><strong id="statCompleted">–</strong><span>Completed</span></div><div class="stat"><strong id="statTotal">–</strong><span>Total</span></div></div>
 <p id="counts" class="sr-only">Opening storage…</p><p id="status" class="state" role="status">Checking capabilities…</p>
@@ -26,20 +45,20 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 
 <p class="hint">Pause speech without stopping collection. Completion callbacks do not prove audible speech.</p></section>
 <div class="layout"><div class="stack">
-<section class="panel" id="activity" aria-labelledby="activity-heading"><p class="eyebrow">Session</p><h2 id="activity-heading">Audience activity</h2><p class="subtle">Practice with simulated comments, gifts and follows. Data stays in this browser.</p>
+<section class="panel" data-view="dashboard activity" id="activity" aria-labelledby="activity-heading"><p class="eyebrow">Session</p><h2 id="activity-heading">Audience activity</h2><p class="subtle">Practice with simulated comments, gifts and follows. Data stays in this browser.</p>
 <label for="queueMode">Simulator queue</label><select id="queueMode"><option value="samples">Original speech samples</option><option value="stream">Ordered LIVE simulation</option></select>
 
-<fieldset><legend>Simulate audience interactions</legend>
+<fieldset data-queue="samples"><legend>Simulate audience interactions</legend>
 <div class="action-row"><button id="add" class="primary" disabled>Add six sample interactions</button>
 <button id="addEnglish" disabled>Add English sample</button>
 <button id="addMalay" disabled>Add Malay sample</button>
-<button id="refresh" disabled>Refresh queue counts</button>
 </div></fieldset>
+<button id="refresh" disabled>Refresh queue counts</button>
 
-<fieldset><legend>Ordered LIVE simulation (no network connection)</legend>
+<fieldset data-queue="stream"><legend>Ordered LIVE simulation (no network connection)</legend>
 <p id="streamCounts">Select Ordered LIVE simulation to use these controls.</p>
 <p id="streamStatus" role="status"></p>
-<div class="action-row"><button id="receiveNext" disabled>Receive next simulated event</button>
+<div class="action-row" data-advanced><button id="receiveNext" disabled>Receive next simulated event</button>
 <button id="simulateGap" disabled>Simulate missing delivery</button>
 <button id="replayGap" disabled>Replay missing deliveries</button>
 </div><label for="collectionLimit">Automatic collection batch</label><select id="collectionLimit"><option value="12">12 deliveries</option><option value="60">60 deliveries</option></select>
@@ -49,7 +68,7 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 </fieldset>
 
 </section>
-<section class="panel" id="voice-settings" aria-labelledby="voice-heading"><p class="eyebrow">Preferences</p><h2 id="voice-heading">Voice &amp; playback</h2><p id="voiceCapabilities">Checking local voices…</p>
+<section class="panel" data-view="settings" id="voice-settings" aria-labelledby="voice-heading"><p class="eyebrow">Preferences</p><h2 id="voice-heading">Voice &amp; playback</h2><p id="voiceCapabilities">Checking local voices…</p>
 <label for="voice">Local voice</label><select id="voice"><option value="">Automatic language match</option></select>
 <label for="rate">Speech speed</label><input id="rate" type="range" min=".5" max="2.5" step=".1" value="1">
 <label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".5" max="2" step=".1" value="1">
@@ -58,7 +77,7 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
 
 <p class="hint">One tab can own speech. Start recovers interrupted items; they may repeat. Reload requires an explicit restart. Continuous listening waits for new interactions while the page is active.</p></section>
-</div><div class="stack"><section class="panel" aria-labelledby="command-heading"><p class="eyebrow">Assistant</p><h2 id="command-heading">Creator commands</h2>
+</div><div class="stack"><section class="panel" data-view="assistant" id="assistant" aria-labelledby="command-heading"><p class="eyebrow">Assistant</p><h2 id="command-heading">Creator commands</h2>
 <p>Type a command in English or Malay, or try the optional local microphone experiment below. Audience messages cannot activate these controls.</p>
 <form id="commandForm"><label for="responseLanguage">Command response language</label><select id="responseLanguage"><option value="en-US">English</option><option value="ms-MY" lang="ms">Bahasa Melayu</option></select><label for="commandText">Your command</label><input id="commandText" maxlength="160" autocomplete="off" type="text">
 <button id="commandSubmit" class="primary" type="submit" disabled>Run creator command</button></form>
@@ -75,7 +94,7 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 <p>When a supported command is recognized, review the command field above and press Run creator command to apply it. The app stores no recording or transcript in history.</p></fieldset>
 <details><summary>Supported command examples</summary><p>Pause reading / <span lang="ms">Berhenti baca</span>; Resume reading / <span lang="ms">Sambung baca</span>; Faster / <span lang="ms">Laju sikit</span>; Slower / <span lang="ms">Perlahan sikit</span>; Volume up / <span lang="ms">Kuat sikit</span>; Volume down / <span lang="ms">Volume turun</span>; Pending / <span lang="ms">Berapa komen belum baca</span>; Status / <span lang="ms">Status bacaan</span>; Help / <span lang="ms">Bantuan</span>.</p></details>
 </section>
-<section class="panel" aria-labelledby="history-heading"><p class="eyebrow">Activity log</p><h2 id="history-heading">Interaction history</h2>
+<section class="panel" data-view="activity" id="history" aria-labelledby="history-heading"><p class="eyebrow">Activity log</p><h2 id="history-heading">Interaction history</h2>
 <p>Local speech queue history for the selected simulator. Completed means a speech completion callback, not verified audible output. Refresh to see current states; history never starts speech.</p>
 <label for="historyFilter">Playback status</label><select id="historyFilter"><option value="all">All interactions</option><option value="pending">Pending</option><option value="speaking">Speaking</option><option value="announced">Completed callback</option></select>
 <div class="action-row"><button id="historyRefresh" disabled>Refresh interaction history</button>
@@ -84,7 +103,7 @@ button,select,input,textarea{font:inherit;max-width:100%;min-width:0;color:var(-
 <ul id="historyItems" aria-label="Interaction history entries"></ul>
 <h3>Delivery accounting</h3><p id="historyReceipts">Select Ordered LIVE simulation to inspect delivery receipts.</p>
 </section>
-</div></div><section class="panel" aria-labelledby="diagnostics-heading"><p class="eyebrow">Support</p><h2 id="diagnostics-heading">Device test report</h2>
+</div></div><section class="panel" data-view="help" id="help" aria-labelledby="diagnostics-heading"><p class="eyebrow">Support</p><h2 id="diagnostics-heading">Device test report</h2>
 <p>Run a listening test, switch apps or lock the screen, then return. Record whether you actually heard the speech. Reports contain capabilities, counts and recent lifecycle events, not comment text or account details.</p>
 <label for="heard">Was speech audible?</label><select id="heard"><option value="not-tested">Not tested</option><option value="yes">Yes</option><option value="partly">Partly</option><option value="no">No</option></select>
 <div class="action-row"><button id="report">Generate test report</button><button id="copyReport" disabled>Copy report</button></div><p id="reportStatus" role="status"></p>
