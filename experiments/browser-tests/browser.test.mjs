@@ -294,7 +294,7 @@ test('Chromium: missing Malay local voice retains interaction and permits explic
  await expected(page,'#status',/Ready/);
  await expected(page,'#voiceCapabilities',/English: available; Malay: not reported/);
  assert.equal(await page.locator('#voice option[value="remote"]').count(),0);
- await showPanel(page,'Activity');await page.getByRole('button',{name:'Add English sample'}).click();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:"Add English sample"}).click();
  await expected(page,'#counts',/Pending: 1; Speaking: 0/);
  await showPanel(page,'Activity');await page.getByRole('button',{name:'Add Malay sample'}).click();
  await expected(page,'#counts',/Pending: 2; Speaking: 0/);
@@ -828,4 +828,32 @@ test('Chromium: packaged Co-host FAQ answers are opt-in, preserve original recei
  await context.setOffline(true);await showPanel(page,'Settings');
  await page.getByRole('link',{name:'Set up FAQs and announcements'}).click();await expected(page,'#status',/Ready/);
  assert.equal(await page.locator('#faqSelect option').count(),2);
+});
+
+test('Chromium: continuous Co-host reminders wait for essential speech, rotate and never enter audience ledger',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ await context.addInitScript(()=>{window.__cohostTestTime=1000000;Date.now=()=>window.__cohostTestTime;});
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.evaluate(()=>localStorage.setItem('nooir-cohost-setup-v1',JSON.stringify({version:1,faqs:[],announcements:{enabled:true,quietMinutes:1,intervalMinutes:2,cooldownMinutes:1,maxPerHour:3,viewerThreshold:50,templates:[{id:'follow',text:'Gaisss, jangan lupa follow!',lang:'ms-MY',enabled:true,triggers:['quiet','periodic']},{id:'promo',text:'Cek beg kuning, gaisss!',lang:'ms-MY',enabled:true,triggers:['periodic']}]}})));
+ await showPanel(page,'Settings');
+ assert.equal(await page.getByLabel('Allow automatic reminders during continuous listening').isChecked(),false);
+ await page.getByLabel('Allow automatic reminders during continuous listening').check();
+ await page.getByLabel('Keep listening when the queue is empty').check();
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await expected(page,'#status',/Waiting for new interactions/);
+ await page.evaluate(()=>{window.__cohostTestTime+=60000;});await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),'Gaisss, jangan lupa follow!');
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 0; Total: 0/);
+ await page.evaluate(()=>window.__testSpeech[0].onend());await expected(page,'#cohostStatus',/completed-callback/);
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Add English sample'}).click();await waitSpeech(page,2);
+ await page.evaluate(()=>{window.__cohostTestTime+=60000;});
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),2);
+ await page.evaluate(()=>window.__testSpeech[1].onend());await expected(page,'#counts',/Completed: 1; Total: 1/);
+ // A periodic trigger became due while essential speech was active; no stale burst.
+ await page.waitForTimeout(1200);assert.equal(await page.evaluate(()=>window.__testSpeech.length),2);
+ await page.evaluate(()=>{window.__cohostTestTime+=120000;});await waitSpeech(page,3);
+ // Both triggers are due; whichever is selected is an approved template.
+ assert.ok(['Gaisss, jangan lupa follow!','Cek beg kuning, gaisss!'].includes(await page.evaluate(()=>window.__testSpeech[2].text)));
+ await page.getByRole('button',{name:'Pause listening'}).click();await expected(page,'#status',/Paused/);
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1; Total: 1/);
 });

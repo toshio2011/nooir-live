@@ -157,3 +157,9 @@ test('idle reminder yields to essential queue and never changes audience account
  assert.equal((await run(10*M)).kind,'completed-callback');assert.deepEqual(spoken,['follow']);
  assert.deepEqual(await ledger.counts(sessionId),{pending:0,speaking:0,announced:1,total:1});
 });
+
+test('simultaneous due triggers choose a configured eligible message rather than consuming an unrelated reminder',()=>{
+ const c=config({quietMinutes:3,intervalMinutes:3,templates:[template('follow',['periodic'])]});
+ const a=tick(c,initialAnnouncementState(0),3*M);
+ assert.equal(a.kind,'reserved');assert.equal(a.announcement.trigger,'periodic');
+});

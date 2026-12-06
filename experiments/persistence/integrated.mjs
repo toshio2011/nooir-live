@@ -334,9 +334,21 @@ $('start').onclick=async()=>{
  const optionalEnabled=$('cohostAuto').checked,remindersEnabled=$('cohostReminders').checked&&$('continuous').checked;
  const coStatus=text=>{if($('cohostStatus').textContent!==text)$('cohostStatus').textContent=text;};
  const stillApproved=()=>localStorage.getItem('nooir-cohost-setup-v1')===savedSetup;
- const optionalSpeech=async(answer,{signal})=>{
-  const result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:answer.text,language:answer.lang,signal,rate:Number($('rate').value),volume:Number($('volume').value),timeoutMs:60000});
-  if(result!=='completed-callback')throw Error(result);
+ const optionalSpeech=async(answer,{signal,visibleOnly=false})=>{
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  const check=()=>{try{if(!stillApproved()||visibleOnly&&document.hidden)abort();}catch{abort();}};
+  signal.addEventListener('abort',abort,{once:true});
+  window.addEventListener('storage',check);
+  if(visibleOnly)document.addEventListener('visibilitychange',check);
+  try{
+   if(signal.aborted)abort();check();
+   const result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:answer.text,language:answer.lang,signal:controller.signal,rate:Number($('rate').value),volume:Number($('volume').value),timeoutMs:60000});
+   if(result!=='completed-callback')throw Error(result);
+  }finally{
+   signal.removeEventListener('abort',abort);window.removeEventListener('storage',check);
+   if(visibleOnly)document.removeEventListener('visibilitychange',check);
+  }
  };
  const disableOptional=message=>{approved=null;reminders=null;coStatus(message);};
  const checkSetup=()=>{if(!stillApproved()){disableOptional('Co-host setup changed. Restart listening to review it.');return false;}return true;};
@@ -359,7 +371,7 @@ $('start').onclick=async()=>{
   if(reminders&&journal&&!signal.aborted){
    try{
     if(checkSetup()){
-     const result=await maybeSpeakAnnouncement({sessionId:session,config:reminders,journal,ledger,speak:optionalSpeech,signal,visible:()=>!document.hidden,stillApproved});
+     const result=await maybeSpeakAnnouncement({sessionId:session,config:reminders,journal,ledger,speak:(a,{signal})=>optionalSpeech(a,{signal,visibleOnly:true}),signal,visible:()=>!document.hidden,stillApproved});
      if(result.kind==='blocked'){reminders=null;coStatus('Optional reminders stopped: clock or state error.');}
      else if(result.kind!=='idle')coStatus('Optional reminder: '+(result.reason||result.kind)+'.');
     }

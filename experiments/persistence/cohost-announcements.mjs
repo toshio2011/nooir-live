@@ -39,14 +39,16 @@ export function advanceAnnouncements(config,previous,{now,interaction=false,view
  if(s.viewerAt===null||now-s.viewerAt>30000){s.viewerPending=false;s.viewerArmed=false;s.viewerAt=null;}
  const periodic=now-s.lastPeriodic>=config.intervalMs;
  const quiet=!s.quietUsed&&now-s.lastInteraction>=config.quietMs;
- const reason=manualId!==null?'manual':s.viewerPending?'audience':quiet?'quiet':periodic?'periodic':null;
+ const due=manualId!==null?['manual']:[...(s.viewerPending?['audience']:[]),...(quiet?['quiet']:[]),...(periodic?['periodic']:[])];
+ const eligibleFor=reason=>config.templates.filter(t=>t.enabled&&t.triggers.includes(reason)&&(!t.context||t.context===context)&&(t.starts===null||now>=t.starts)&&(t.ends===null||now<t.ends)&&(manualId===null||t.id===manualId));
+ const reason=due.find(r=>eligibleFor(r).length)||due[0]||null;
  if(periodic)s.lastPeriodic=now; // no catch-up burst
  if(quiet)s.quietUsed=true;
  s.viewerPending=false; // edge consumed even if busy
  if(!reason)return result('idle','not-due');
  if(!config.enabled||paused||busy||s.pending)return result('skipped',!config.enabled?'disabled':paused?'paused':s.pending?'reserved':'busy');
  if(reason!=='manual'&&(s.recent.length>=config.maxPerHour||s.lastReserved!==null&&now-s.lastReserved<config.cooldownMs))return result('skipped','cooldown');
- const eligible=config.templates.filter(t=>t.enabled&&t.triggers.includes(reason)&&(!t.context||t.context===context)&&(t.starts===null||now>=t.starts)&&(t.ends===null||now<t.ends)&&(manualId===null||t.id===manualId));
+ const eligible=eligibleFor(reason);
  if(!eligible.length)return result('skipped','no-active-template');
  const last=eligible.findIndex(t=>t.id===s.lastTemplate);
  const t=eligible[(last+1)%eligible.length];
