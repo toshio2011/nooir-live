@@ -22,8 +22,9 @@ let ready=false,adding=false,run=null,refreshVersion=0,audioTest=null,lastAudioP
 let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='',lastResponseLanguage='en-US';
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
-let pronunciationConfig=defaultPronunciation(),pronunciation=compilePronunciation(pronunciationConfig);
+let pronunciationConfig=defaultPronunciation(),pronunciation=compilePronunciation(pronunciationConfig),dictionaryDirty=false;
 function loadPronunciation(){
+ dictionaryDirty=false;
  try{pronunciationConfig=readPronunciation(localStorage);pronunciation=compilePronunciation(pronunciationConfig);$('pronunciationStatus').textContent='Dictionary ready. Original comments are unchanged.';}
  catch{pronunciationConfig={...defaultPronunciation(),enabled:false};pronunciation=compilePronunciation(pronunciationConfig);$('pronunciationStatus').textContent='Saved dictionary unavailable; reading literal text. Save settings to reset.';}
  $('pronunciationEnabled').checked=pronunciationConfig.enabled;
@@ -40,7 +41,7 @@ $('pronunciationPreview').onclick=()=>{
  catch{$('pronunciationResult').textContent='Check the dictionary entries first.';}
 };
 loadPronunciation();
-window.addEventListener('storage',e=>{if(e.key===pronunciationKey&&!run)loadPronunciation();});
+window.addEventListener('storage',e=>{if(e.key===pronunciationKey||e.key===null){if(run)dictionaryDirty=true;else loadPronunciation();}});
 const diagnosticLog=[];
 let latestCounts=null,lastSpeechError=null;
 function record(kind,detail=''){
@@ -358,6 +359,7 @@ function waitForWork(signal){
 $('cohostAuto').checked=false;$('cohostReminders').checked=false;
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth||streamBusy||mic||feedback||audioTest)return;
+ if(dictionaryDirty)loadPronunciation();
  let journal=null,approved=null,reminders=null,savedSetup=null;
  let savedDictionary=null;
  try{savedDictionary=localStorage.getItem(pronunciationKey);}catch{}
