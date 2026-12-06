@@ -39,33 +39,33 @@ jobs:
               })
               with urllib.request.urlopen(req, timeout=30) as res:
                   return json.load(res)
-          run = get("/actions/runs/47616162135")
+          run = get("/actions/runs/47630109171")
           assert run["status"] == "completed" and run["conclusion"] == "success"
-          assert run["head_sha"] == "a647a20f201cc36dc204ec192f1fe1695cc25ac2"
+          assert run["head_sha"] == "65806199b12509c96f3bfda8fd89f39ad398115d"
           assert run["head_repository"]["full_name"] == repo
           assert run["path"] == ".github/workflows/phase-0.yml"
-          jobs = get("/actions/runs/47616162135/jobs")["jobs"]
+          jobs = get("/actions/runs/47630109171/jobs")["jobs"]
           assert {j["name"] for j in jobs} == {"synthetic-regression", "persistence-regression", "browser-regression"}
           assert all(j["conclusion"] == "success" for j in jobs)
-          hosted = get("/actions/runs/47616162146")
+          hosted = get("/actions/runs/47630109108")
           assert hosted["status"] == "completed" and hosted["conclusion"] == "success"
           assert hosted["head_sha"] == run["head_sha"]
           assert hosted["head_repository"]["full_name"] == repo
           assert hosted["path"] == ".github/workflows/hosted-relay-local.yml"
-          hosted_jobs = get("/actions/runs/47616162146/jobs")["jobs"]
+          hosted_jobs = get("/actions/runs/47630109108/jobs")["jobs"]
           assert {j["name"] for j in hosted_jobs} == {"local-workerd", "hosted-browser"}
           assert all(j["conclusion"] == "success" for j in hosted_jobs)
-          artifact = next(a for a in get("/actions/runs/47616162135/artifacts")["artifacts"] if a["id"] == 15973886090)
+          artifact = next(a for a in get("/actions/runs/47630109171/artifacts")["artifacts"] if a["id"] == 15979254084)
           assert artifact["name"] == "nooir-live-pwa-feasibility"
           assert artifact["workflow_run"]["id"] == run["id"]
           assert not artifact["expired"]
-          assert artifact["digest"] == "sha256:39f7cde8b6630cc9d9b8a963fc2c11a4768c577b6fcd470cf7de185bc2b1b837"
+          assert artifact["digest"] == "sha256:e0dcd991dbc4fa1bae389e71871eb04a3493914fc1dba815cd20652fa54c8b18"
           PY
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$REPO/actions/artifacts/15973886090/zip" -o preview.zip
-          printf '%s  preview.zip\n' '39f7cde8b6630cc9d9b8a963fc2c11a4768c577b6fcd470cf7de185bc2b1b837' | sha256sum -c -
+            "https://api.github.com/repos/$REPO/actions/artifacts/15979254084/zip" -o preview.zip
+          printf '%s  preview.zip\n' 'e0dcd991dbc4fa1bae389e71871eb04a3493914fc1dba815cd20652fa54c8b18' | sha256sum -c -
           python3 - <<'PY'
           import pathlib, stat, zipfile
           allowed = {"index.html", "integrated.mjs", "ledger.mjs", "playback.mjs",
@@ -75,7 +75,7 @@ jobs:
                      "delivery.mjs", "replay.mjs", "commands.mjs", "recognition.mjs", "feedback.mjs",
                      "cohost/index.html", "cohost/cohost-setup.mjs", "cohost-announcements.mjs",
                      "cohost-answer.mjs", "cohost-faq.mjs", "cohost-idle.mjs",
-                     "cohost-journal.mjs", "cohost-speech-plan.mjs"}
+                     "cohost-journal.mjs", "cohost-speech-plan.mjs", "pronunciation.mjs"}
           output = pathlib.Path("preview")
           with zipfile.ZipFile("preview.zip") as archive:
               entries = [e for e in archive.infolist() if not e.is_dir()]
