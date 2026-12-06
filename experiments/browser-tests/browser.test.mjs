@@ -857,3 +857,23 @@ test('Chromium: continuous Co-host reminders wait for essential speech, rotate a
  await page.getByRole('button',{name:'Pause listening'}).click();await expected(page,'#status',/Paused/);
  await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1; Total: 1/);
 });
+
+test('Chromium: simple home audio probe uses local language, owns audio, cancels safely and never changes audience receipts',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.getByRole('button',{name:'Test speaker'}).click();await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].lang),'ms-MY');
+ assert.equal(await page.getByRole('button',{name:'Start or resume listening'}).isDisabled(),true);
+ await expected(page,'#counts',/Total: 0/);
+ await page.evaluate(()=>window.__testSpeech[0].onend());await expected(page,'#audioTestStatus',/Speech completed/);
+ await page.getByLabel('Test voice').selectOption('en-US');
+ await page.getByRole('button',{name:'Test speaker'}).click();await waitSpeech(page,2);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[1].lang),'en-US');
+ await showPanel(page,'Settings');await showPanel(page,'Home');await expected(page,'#audioTestStatus',/stopped/);
+ await expected(page,'#counts',/Total: 0/);
+ await showPanel(page,'Help');await page.getByRole('button',{name:'Generate test report'}).click();
+ const report=JSON.parse(await page.locator('#reportText').inputValue());
+ assert.deepEqual(report.audioProbe,{language:'en-US',outcome:'cancelled'});
+ assert.equal(report.counts.total,0);
+});

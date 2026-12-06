@@ -17,7 +17,7 @@ let session='demo',player=null,streamBusy=false,collection=null;
 const lockName=()=> 'nooir-integrated-feasibility-v1:demo:playback';
 const synth=window.speechSynthesis;
 const locks=navigator.locks;
-let ready=false,adding=false,run=null,refreshVersion=0;
+let ready=false,adding=false,run=null,refreshVersion=0,audioTest=null,lastAudioProbe=null;
 let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='',lastResponseLanguage='en-US';
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
@@ -46,6 +46,7 @@ function route(focus=false){
  syncView();
  if(ready&&activeView==='dashboard')void refreshRecent();
  if(activeView!=='assistant'){cancelMic();stopFeedback();}
+ if(activeView!=='dashboard')stopAudioTest();
  if(focus){
   const target=activeView==='settings'?$('voice-settings'):$((activeView==='dashboard')?'dashboard':activeView);
   const heading=target?.querySelector('h1,h2');
@@ -58,7 +59,7 @@ for(const kind of ['pageshow','pagehide','online','offline'])window.addEventList
 record('opened',document.visibilityState);
 $('report').onclick=()=>{
  const languages=[...new Set(localVoices().map(v=>v.lang))].sort();
- $('reportText').value=JSON.stringify({schema:1,secure:window.isSecureContext,standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,speech:!!synth,localVoiceLanguages:languages,webLocks:!!locks,indexedDB:!!window.indexedDB,serviceWorker:'serviceWorker' in navigator,online:navigator.onLine,counts:latestCounts,heard:$('heard').value,lastSpeechError,events:diagnosticLog},null,2);
+ $('reportText').value=JSON.stringify({schema:1,secure:window.isSecureContext,standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,speech:!!synth,localVoiceLanguages:languages,webLocks:!!locks,indexedDB:!!window.indexedDB,serviceWorker:'serviceWorker' in navigator,online:navigator.onLine,counts:latestCounts,audioProbe:lastAudioProbe,heard:$('heard').value,lastSpeechError,events:diagnosticLog},null,2);
  $('copyReport').disabled=false;$('reportStatus').textContent='Report generated. Review before sharing.';
 };
 $('copyReport').onclick=async()=>{
@@ -78,23 +79,26 @@ function loadVoices(){
 function controls(){
  syncView();
  for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
- $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic||!!feedback;
+ $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic||!!feedback||!!audioTest;
  for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectionLimit').disabled=!!collection||session!==streamSession;
  $('collectStart').disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectStop').disabled=!collection||collection.stopped;
  $('refresh').disabled=!ready;
- $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic||!!feedback;
+ $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic||!!feedback||!!audioTest;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
  $('cohostAuto').disabled=!!run;
  $('cohostReminders').disabled=!!run;
- $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback;
- $('responseLanguage').disabled=commandBusy||!!mic||!!feedback;
- $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||commandBusy||!lastCommandResponse;
+ $('audioTestStart').disabled=!ready||!locks||!synth||!!run||!!mic||!!feedback||!!audioTest||commandBusy;
+ $('audioTestStop').disabled=!audioTest||audioTest.signal.aborted;
+ $('audioTestLang').disabled=!!audioTest;
+ $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback||!!audioTest;
+ $('responseLanguage').disabled=commandBusy||!!mic||!!feedback||!!audioTest;
+ $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||!!audioTest||commandBusy||!lastCommandResponse;
  $('feedbackStop').disabled=!feedback||feedback.signal.aborted;
  $('commandText').disabled=!!mic;
- $('micStart').disabled=!ready||!micSupported||!!run||!!mic||!!feedback||commandBusy||!$('micConsent').checked;
+ $('micStart').disabled=!ready||!micSupported||!!run||!!mic||!!feedback||!!audioTest||commandBusy||!$('micConsent').checked;
  $('micCancel').disabled=!mic||mic.signal.aborted;
  $('micLanguage').disabled=!!mic;
  $('micConsent').disabled=!!mic;
@@ -242,7 +246,7 @@ async function streamAction(action){
  finally{streamBusy=false;controls();await refresh();await refreshStream();}
 }
 $('queueMode').onchange=async()=>{
- if(run||adding||streamBusy||collection||mic||feedback)return;
+ if(run||adding||streamBusy||collection||mic||feedback||audioTest)return;
  session=$('queueMode').value==='stream'?streamSession:'demo';
  recentVersion++;$('recentItems').replaceChildren();$('recentStatus').textContent='Loading selected session…';
  $('sessionLabel').textContent=session===streamSession?'Ordered LIVE simulation':'Original speech samples';
@@ -329,7 +333,7 @@ function waitForWork(signal){
 }
 $('cohostAuto').checked=false;$('cohostReminders').checked=false;
 $('start').onclick=async()=>{
- if(run||!ready||!locks||!synth||streamBusy||mic||feedback)return;
+ if(run||!ready||!locks||!synth||streamBusy||mic||feedback||audioTest)return;
  let journal=null,approved=null,reminders=null,savedSetup=null;
  const optionalEnabled=$('cohostAuto').checked,remindersEnabled=$('cohostReminders').checked&&$('continuous').checked;
  const coStatus=text=>{if($('cohostStatus').textContent!==text)$('cohostStatus').textContent=text;};
@@ -435,7 +439,7 @@ function commandDispatcher(language){
 }
 $('commandForm').onsubmit=async event=>{
  event.preventDefault();
- if(!ready||commandBusy||mic||feedback)return;
+ if(!ready||commandBusy||mic||feedback||audioTest)return;
  commandBusy=true;controls();
  try{
   const language=$('responseLanguage').value==='ms-MY'?'ms-MY':'en-US';
@@ -451,7 +455,7 @@ $('feedbackStop').onclick=stopFeedback;
 window.addEventListener('pagehide',stopFeedback);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFeedback();});
 $('feedbackRead').onclick=async()=>{
- if($('feedbackRead').disabled||feedback||run||mic)return;
+ if($('feedbackRead').disabled||feedback||run||mic||audioTest)return;
  const controller=new AbortController();feedback=controller;controls();
  $('feedbackStatus').textContent='Checking speech ownership.';
  let outcome='unavailable';
@@ -478,7 +482,7 @@ $('micCancel').onclick=cancelMic;
 window.addEventListener('pagehide',cancelMic);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelMic();});
 $('micStart').onclick=async()=>{
- if($('micStart').disabled||mic||run)return;
+ if($('micStart').disabled||mic||run||audioTest)return;
  const controller=new AbortController();mic=controller;controls();
  $('commandText').value='';
  $('micStatus').textContent='Checking microphone ownership and local language availability.';
@@ -501,6 +505,33 @@ $('micStart').onclick=async()=>{
   }else $('micStatus').textContent=messages[result.kind]||'No command executed.';
   controls();
   if(result.kind==='preview')$('commandText').focus();
+ }
+};
+function stopAudioTest(){if(audioTest){audioTest.abort();controls();}}
+$('audioTestStop').onclick=stopAudioTest;
+window.addEventListener('pagehide',stopAudioTest);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAudioTest();});
+$('audioTestStart').onclick=async()=>{
+ if($('audioTestStart').disabled||audioTest||run||mic||feedback)return;
+ const controller=new AbortController();audioTest=controller;controls();
+ const language=$('audioTestLang').value==='ms-MY'?'ms-MY':'en-US';
+ const phrase=language==='ms-MY'?'Hai gaisss! Ini ujian suara Nooir Live. Boleh dengar dengan jelas?':'Hello! This is a Nooir Live audio test. Can you hear me clearly?';
+ let result='unavailable';
+ $('audioTestStatus').textContent='Checking local speaker and audio ownership…';
+ try{
+  await locks.request(lockName(),{ifAvailable:true},async lock=>{
+   if(!lock){result='owned';return;}
+   if(controller.signal.aborted){result='cancelled';return;}
+   $('audioTestStatus').textContent='Speaking a test phrase…';
+   result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:phrase,language,signal:controller.signal,rate:Number($('rate').value),volume:Number($('volume').value)});
+  });
+ }catch{result='unavailable';}
+ finally{
+  if(controller.signal.aborted)result='cancelled';
+  lastAudioProbe={language,outcome:result};
+  const messages={'completed-callback':'Speech completed. Ask your listener whether the audio was clear.','cancelled':'Audio test stopped.','owned':'Another tab owns audio. Pause it before testing.','no-local-voice':'No matching local voice. Try another language.','timeout':'Audio test timed out.','speech-error':'Audio test failed.','unavailable':'Audio test unavailable.'};
+  $('audioTestStatus').textContent=messages[result]||'Audio test stopped.';
+  if(audioTest===controller)audioTest=null;controls();
  }
 };
 loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
