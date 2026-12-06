@@ -43,7 +43,7 @@ if dist.exists():
     shutil.rmtree(dist)
 dist.mkdir()
 (dist / "vendor").mkdir()
-for name in ("integrated.mjs", "ledger.mjs", "playback.mjs", "normalize.mjs", "delivery.mjs", "replay.mjs", "commands.mjs", "recognition.mjs", "feedback.mjs"):
+for name in ("integrated.mjs", "ledger.mjs", "playback.mjs", "normalize.mjs", "delivery.mjs", "replay.mjs", "commands.mjs", "recognition.mjs", "feedback.mjs", "cohost-faq.mjs", "cohost-announcements.mjs", "cohost-speech-plan.mjs", "cohost-journal.mjs", "cohost-answer.mjs"):
     shutil.copyfile(source / name, dist / name)
 shutil.copyfile(vendor / "dist/dexie.mjs", dist / "vendor/dexie.mjs")
 for name in ("LICENSE", "NOTICE"):
@@ -52,7 +52,11 @@ html = (source / "integrated.html").read_text(encoding="utf-8")
 old = "./node_modules/dexie/dist/dexie.mjs"
 if html.count(old) != 1:
     raise RuntimeError("Unexpected demo import map")
-html = html.replace(old, "./vendor/dexie.mjs")
+html = html.replace(old, "./vendor/dexie.mjs").replace("../cohost/index.html", "./cohost/index.html")
+(dist / "cohost").mkdir()
+cohost = here.parent / "cohost"
+write("cohost/index.html", (cohost / "index.html").read_text(encoding="utf-8").replace("../persistence/integrated.html", "../index.html"))
+write("cohost/cohost-setup.mjs", (cohost / "cohost-setup.mjs").read_text(encoding="utf-8").replace("../persistence/", "../"))
 html = html.replace("</head>", """<link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <meta name="theme-color" content="#30263f">

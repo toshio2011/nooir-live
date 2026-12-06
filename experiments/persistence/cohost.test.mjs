@@ -4,6 +4,9 @@ import {createLedger} from './ledger.mjs';
 import {normalizeEvent} from './normalize.mjs';
 import {prepareDelivery,receiveDelivery} from './delivery.mjs';
 import {planCohostSpeech} from './cohost-speech-plan.mjs';
+import {createCohostJournal} from './cohost-journal.mjs';
+import {speakApprovedAnswer} from './cohost-answer.mjs';
+import {createPlayback} from './playback.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {compileFaq} from './cohost-faq.mjs';
@@ -93,4 +96,33 @@ test('speech plan retains original question in reader mode and unmatched automat
  const row={text:'Aina: Apa khabar?',lang:'ms-MY',commentOffset:6};
  const f=compileFaq([faq]);
  for(const mode of ['reader','automatic'])assert.deepEqual(planCohostSpeech(row,{faq:f,mode,now:1}).utterances,[{text:row.text,lang:row.lang}]);
+});
+
+test('optional answer journal persists cooldown, skips backlog and recovers uncertain reservations',async t=>{
+ const name='cohost-journal-'+randomUUID(),sessionId='session';let j=createCohostJournal(name);
+ t.after(async()=>{j.db.close();await j.db.delete();});
+ const item={sessionId,faqId:'light',now:100000,cooldownMs:120000};
+ assert.equal((await j.reserve({...item,seq:1})).kind,'reserved');
+ j.db.close();j=createCohostJournal(name);assert.equal(await j.recover(sessionId),1);
+ assert.deepEqual(await j.reserve({...item,seq:1}),{kind:'already-accounted',state:'uncertain'});
+ assert.equal((await j.reserve({...item,seq:2,now:101000})).kind,'skipped-cooldown');
+ assert.equal((await j.reserve({...item,seq:3,now:230000,busy:true})).kind,'skipped-backlog');
+ assert.equal((await j.reserve({...item,seq:4,now:230000})).kind,'reserved');
+ assert.equal(await j.settle(sessionId,4,'completed-callback'),true);
+ assert.equal(await j.settle(sessionId,4,'failed'),false);
+ assert.equal((await j.reserve({...item,sessionId:'other',seq:1})).kind,'reserved');
+});
+test('automatic FAQ speech runs after original completion, failure does not requeue comment',async t=>{
+ const ledger=createLedger('cohost-owner-'+randomUUID()),journal=createCohostJournal('cohost-journal-'+randomUUID());
+ t.after(async()=>{await ledger.db.delete();await journal.db.delete();});
+ const session='demo',spoken=[],outcomes=[];
+ for(let i=0;i<2;i++)await ledger.receive({sessionId:session,eventId:'c'+i,text:'Aina: Ada lampu tak?',lang:'ms-MY',commentOffset:6});
+ const player=createPlayback({ledger,session,speak:async row=>{spoken.push(row.text);},afterCompleted:async(row,{signal})=>{
+  assert.ok((await ledger.counts(session)).announced>=1);
+  outcomes.push((await speakApprovedAnswer(row,{faq:compileFaq([faq]),journal,ledger,signal,now:()=>100000,speak:async answer=>{spoken.push(answer.text);throw Error('optional failure');}})).kind);
+ }});
+ assert.equal(await player.start(),'idle');
+ assert.deepEqual(spoken,['Aina: Ada lampu tak?','No frontlight.','Aina: Ada lampu tak?']);
+ assert.deepEqual(outcomes,['failed','skipped-cooldown']);
+ assert.deepEqual(await ledger.counts(session),{pending:0,speaking:0,announced:2,total:2});
 });

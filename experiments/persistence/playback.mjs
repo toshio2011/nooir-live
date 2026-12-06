@@ -4,7 +4,7 @@
 // on abort it must cancel audio and settle promptly. Audible completion is not
 // proven by a callback. Each invocation drains until empty, paused, or error; optional waitForWork
 // keeps the owner alive while empty. Wait must settle promptly on abort.
-export function createPlayback({ledger,session,speak,waitForWork=null,onStatus=()=>{}}) {
+export function createPlayback({ledger,session,speak,waitForWork=null,afterCompleted=null,onStatus=()=>{}}) {
   let active=null;
   function report(state,detail){try{onStatus({state,detail});}catch{/* observer cannot change ledger */}}
   async function drain(signal){
@@ -31,6 +31,9 @@ export function createPlayback({ledger,session,speak,waitForWork=null,onStatus=(
         if(!ok){report('conflict');return 'conflict';}
         if(!completed){const state=signal.aborted?'paused':'speech-error';report(state);return state;}
         report('completed',row.seq);
+        // Optional speech runs only AFTER essential completion is durable, under
+        // the same owner. Failure never requeues the already completed comment.
+        if(afterCompleted&&!signal.aborted){try{await afterCompleted(row,{signal});}catch{report('optional-error',row.seq);}}
       }
       report('paused');return 'paused';
     }catch(error){report('storage-error',error?.name||'Error');return 'storage-error';}

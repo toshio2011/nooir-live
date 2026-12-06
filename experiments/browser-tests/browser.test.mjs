@@ -25,9 +25,9 @@ const files=new Map([
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
 for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs','relay-poller.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-for(const name of ['cohost-faq.mjs','cohost-announcements.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
 for(const name of ['index.html','cohost-setup.mjs'])files.set('/experiments/cohost/'+name,'experiments/cohost/'+name);
-const pwaAssets=['feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+const pwaAssets=['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost/index.html','cohost/cohost-setup.mjs','feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -800,4 +800,31 @@ test('Chromium: local Co-host setup saves, matches, previews, reloads and reject
  const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
  assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('Chromium: packaged Co-host FAQ answers are opt-in, preserve original receipt and survive offline setup navigation',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext();await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+ await showPanel(page,'Settings');
+ assert.equal(await page.getByLabel('Speak approved FAQ answers automatically').isChecked(),false);
+ await page.getByRole('link',{name:'Set up FAQs and announcements'}).click();await expected(page,'#status',/Ready/);
+ await page.getByLabel('Question',{exact:true}).fill('Hai, sample 1');
+ await page.getByLabel('Approved spoken answer').fill('Jawapan contoh.');
+ await page.getByRole('button',{name:'Save FAQ'}).click();await expected(page,'#status',/Saved/);
+ await page.getByRole('link',{name:'Back to Nooir Live'}).click();await expected(page,'#status',/Ready/);
+ await showPanel(page,'Settings');await page.getByLabel('Speak approved FAQ answers automatically').check();
+ await showPanel(page,'Activity');await page.getByLabel('Simulator queue').selectOption('stream');await page.getByRole('button',{name:'Receive next simulated event'}).click();
+ await expected(page,'#counts',/Pending: 1/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),'Aina: Hai, sample 1');
+ await page.evaluate(()=>window.__testSpeech[0].onend());await waitSpeech(page,2);
+ await expected(page,'#counts',/Pending: 0; Speaking: 0; Completed: 1; Total: 1/);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[1].text),'Jawapan contoh.');
+ await page.evaluate(()=>window.__testSpeech[1].onend());await expected(page,'#cohostStatus',/completed-callback/);
+ await expected(page,'#status',/Queue drained/);
+ await context.setOffline(true);await showPanel(page,'Settings');
+ await page.getByRole('link',{name:'Set up FAQs and announcements'}).click();await expected(page,'#status',/Ready/);
+ assert.equal(await page.locator('#faqSelect option').count(),2);
 });

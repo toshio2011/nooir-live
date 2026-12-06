@@ -5,6 +5,9 @@ import {deliveryCounts} from './delivery.mjs';
 import {createCommandDispatcher} from './commands.mjs';
 import {captureCommand} from './recognition.mjs';
 import {speakFeedback} from './feedback.mjs';
+import {compileFaq} from './cohost-faq.mjs';
+import {createCohostJournal} from './cohost-journal.mjs';
+import {speakApprovedAnswer} from './cohost-answer.mjs';
 const $=id=>document.getElementById(id);
 const ledger=createLedger('nooir-integrated-feasibility-v1');
 const streamId='ordered-demo-v1',streamSession=JSON.stringify(['simulator','ordered-demo']);
@@ -82,6 +85,7 @@ function controls(){
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic||!!feedback;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
+ $('cohostAuto').disabled=!!run;
  $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback;
  $('responseLanguage').disabled=commandBusy||!!mic||!!feedback;
  $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||commandBusy||!lastCommandResponse;
@@ -320,9 +324,24 @@ function waitForWork(signal){
   signal.addEventListener('abort',done,{once:true});
  });
 }
+$('cohostAuto').checked=false;
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth||streamBusy||mic||feedback)return;
- player=createPlayback({ledger,session,speak,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
+ let journal=null,approved=null,savedSetup=null;
+ const optionalEnabled=$('cohostAuto').checked;
+ const coStatus=text=>{$('cohostStatus').textContent=text;};
+ coStatus(optionalEnabled?'Preparing approved FAQ replies…':'Reader only.');
+ player=createPlayback({ledger,session,speak,afterCompleted:optionalEnabled?async(row,{signal})=>{
+  if(!approved||!journal)return;
+  try{
+   if(localStorage.getItem('nooir-cohost-setup-v1')!==savedSetup){approved=null;coStatus('FAQ setup changed. Restart listening to review it.');return;}
+   const outcome=await speakApprovedAnswer(row,{faq:approved,journal,ledger,signal,speak:async(answer,{signal})=>{
+    const result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:answer.text,language:answer.lang,signal,rate:Number($('rate').value),volume:Number($('volume').value),timeoutMs:60000});
+    if(result!=='completed-callback')throw Error(result);
+   }});
+   if(outcome.kind!=='read')coStatus('Optional FAQ reply: '+outcome.kind+'.');
+  }catch{approved=null;coStatus('Optional replies stopped: storage or setup error. Reader continues.');}
+ }:null,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
   if(state==='waiting')status('Listening. Waiting for new interactions.');
   if(state==='listening')status('Listening.');
   void refresh();
@@ -333,6 +352,14 @@ $('start').onclick=async()=>{
    if(!lock){status('Another tab is listening. Pause that tab before starting here.');return;}
    if(token.paused){status('Paused.');return;}
    const recovered=await ledger.recover(session);
+   if(optionalEnabled){
+    try{
+     savedSetup=localStorage.getItem('nooir-cohost-setup-v1');const setup=JSON.parse(savedSetup||'null');
+     if(setup?.version!==1||!Array.isArray(setup.faqs)||savedSetup.length>262144||setup.faqs.some(f=>typeof f?.answer!=='string'||f.answer.length>600))throw Error('Missing or invalid setup');
+     approved=compileFaq(setup.faqs);journal=createCohostJournal('nooir-integrated-cohost-v1');await journal.db.open();await journal.recover(session);
+     coStatus('Approved FAQ replies enabled for this listening run.');
+    }catch{approved=null;coStatus('FAQ setup unavailable. Reader continues.');}
+   }
    if(token.paused){status('Paused.');return;}
    status(recovered?'Recovered '+recovered+' unfinished interaction(s). Listening.':'Listening.');
    const outcome=await player.start();
@@ -340,7 +367,7 @@ $('start').onclick=async()=>{
    status(messages[outcome]||'Playback stopped.');
   });
  }catch(e){status('Cannot start listening: '+(e.name||'Error'));}
- finally{if(run===token)run=null;controls();await refresh();}
+ finally{journal?.db.close();if(run===token)run=null;controls();await refresh();}
 };
 function pauseListening(){if(!run)return;run.paused=true;controls();void player?.pause();}
 $('pause').onclick=pauseListening;
