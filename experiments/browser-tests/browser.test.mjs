@@ -25,9 +25,9 @@ const files=new Map([
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
 for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs','relay-poller.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-for(const name of ['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs','pronunciation.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
 for(const name of ['index.html','cohost-setup.mjs'])files.set('/experiments/cohost/'+name,'experiments/cohost/'+name);
-const pwaAssets=['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs','cohost/index.html','cohost/cohost-setup.mjs','feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+const pwaAssets=['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs','pronunciation.mjs','cohost/index.html','cohost/cohost-setup.mjs','feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
@@ -876,4 +876,27 @@ test('Chromium: simple home audio probe uses local language, owns audio, cancels
  const report=JSON.parse(await page.locator('#reportText').inputValue());
  assert.deepEqual(report.audioProbe,{language:'en-US',outcome:'cancelled'});
  assert.equal(report.counts.total,0);
+});
+
+test('Chromium: Malaysian shortform speech and FAQ share saved dictionary while original history stays literal',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
+ await page.evaluate(()=>localStorage.setItem('nooir-cohost-setup-v1',JSON.stringify({version:1,faqs:[{id:'price',question:'yang ni berapa harga?',aliases:[],answer:'Harga contoh.',lang:'ms-MY',enabled:true}],announcements:{enabled:false,templates:[]}})));
+ await showPanel(page,'Settings');await page.getByText('Malaysian shortform dictionary',{exact:true}).click();
+ await page.getByLabel('Custom shortforms (optional, one per line)').fill('bgs = bagus');
+ await page.getByRole('button',{name:'Save dictionary'}).click();await expected(page,'#pronunciationStatus',/saved/);
+ await page.getByLabel('Try a shortform comment').fill('yg ni bgs');
+ await page.getByRole('button',{name:'Preview expanded text'}).click();await expected(page,'#pronunciationResult',/yang ni bagus/);
+ await page.reload();await expected(page,'#status',/Ready/);
+ await page.getByText('Malaysian shortform dictionary',{exact:true}).click();assert.equal(await page.getByLabel('Custom shortforms (optional, one per line)').inputValue(),'bgs = bagus');
+ await page.getByLabel('Speak approved FAQ answers automatically').check();
+ await showPanel(page,'Activity');await page.getByRole('button',{name:'Try Malaysian shortforms'}).click();await expected(page,'#counts',/Total: 1/);
+ await page.getByRole('button',{name:'Start or resume listening'}).click();await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),'Aina: yang ni berapa harga?');
+ await page.evaluate(()=>window.__testSpeech[0].onend());await waitSpeech(page,2);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[1].text),'Harga contoh.');
+ await page.evaluate(()=>window.__testSpeech[1].onend());await expected(page,'#status',/Queue drained/);
+ await showPanel(page,'Home');await expected(page,'#recentItems',/Aina: yg ni brp harga/);
+ await expected(page,'#counts',/Completed: 1; Total: 1/);
 });

@@ -61,7 +61,7 @@ nav a{gap:.4rem}nav a svg{flex-shrink:0}
 <fieldset data-queue="samples"><legend>Simulate audience interactions</legend>
 <div class="action-row"><button id="add" class="primary" disabled>Add six sample interactions</button>
 <button id="addEnglish" disabled>Add English sample</button>
-<button id="addMalay" disabled>Add Malay sample</button>
+<button id="addMalay" disabled>Add Malay sample</button><button id="addShortform" disabled>Try Malaysian shortforms</button>
 </div></fieldset>
 <button id="refresh" disabled>Refresh queue counts</button>
 
@@ -87,6 +87,11 @@ nav a{gap:.4rem}nav a svg{flex-shrink:0}
 <label for="maxRate">Maximum adaptive speed</label><input id="maxRate" type="range" min="1" max="2.5" step=".1" value="1.8">
 <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step=".1" value=".7">
 
+<details><summary>Malaysian shortform dictionary</summary>
+<label><input id="pronunciationEnabled" type="checkbox" checked> Expand Malaysian shortforms in comments</label><p class="hint">Built in: yg, brp, xde, nk, dgn and more. Ambiguous kg and x are expanded only in clear contexts. Original comments and names stay unchanged. Applies to speech and FAQ matching.</p>
+<label for="pronunciationCustom">Custom shortforms (optional, one per line)</label><textarea id="pronunciationCustom" rows="3" maxlength="12000" placeholder="bgs = bagus"></textarea>
+<button id="pronunciationSave">Save dictionary</button><p id="pronunciationStatus" role="status">Loading dictionary…</p>
+<label for="pronunciationSample">Try a shortform comment</label><input id="pronunciationSample" type="text" maxlength="300" value="kak yg ni brp harga? xde lampu ke?"><button id="pronunciationPreview">Preview expanded text</button><p id="pronunciationResult" role="status"></p></details>
 <h3>Optional Co-host</h3><p><a href="../cohost/index.html">Set up FAQs and announcements</a></p>
 <label><input id="cohostAuto" type="checkbox"> Speak approved FAQ answers automatically</label><label><input id="cohostReminders" type="checkbox"> Allow automatic reminders during continuous listening</label><p id="cohostStatus" role="status">Reader only.</p><p class="hint">Off by default. Enable before starting listening. Original interactions finish first. FAQ replies use a matching local voice, skip when more than five interactions are waiting, and repeat at most once per FAQ every two minutes. Reminders require enabled saved rules and continuous listening, and only run with the page visible and queue clear. Viewer-count triggers are not connected.</p>
 <p class="hint">One tab can own speech. Start recovers interrupted items; they may repeat. Reload requires an explicit restart. Continuous listening waits for new interactions while the page is active.</p></section>

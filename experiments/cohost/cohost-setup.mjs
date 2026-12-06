@@ -1,4 +1,5 @@
 import {compileFaq} from '../persistence/cohost-faq.mjs';
+import {compilePronunciation,readPronunciation} from '../persistence/pronunciation.mjs';
 import {compileAnnouncements} from '../persistence/cohost-announcements.mjs';
 import {speakFeedback} from '../persistence/feedback.mjs';
 const $=id=>document.getElementById(id),key='nooir-cohost-setup-v1',lock='nooir-integrated-feasibility-v1:demo:playback';
@@ -55,7 +56,8 @@ $('saveAnnouncement').onclick=()=>{
 $('removeAnnouncement').onclick=()=>{if(save({...state,announcements:{...state.announcements,templates:state.announcements.templates.filter(x=>x.id!==$('announcementSelect').value)}}))loadAnnouncement();};
 $('saveRules').onclick=()=>{if(save({...state,announcements:rules()}))loadRules();};
 $('match').onclick=()=>{
- matched=compileFaq(state.faqs).match($('viewerQuestion').value,{now:Date.now()});
+ let dictionary;try{dictionary=compilePronunciation(readPronunciation(localStorage));}catch{dictionary=null;}
+ matched=compileFaq(state.faqs,{expand:dictionary?.expand||((s)=>s)}).match($('viewerQuestion').value,{now:Date.now()});
  $('matchResult').textContent=matched.kind==='answer'?matched.text:'No unique approved answer. Read the viewer question normally.';
  $('matchResult').lang=matched.kind==='answer'?matched.lang:'en-US';$('previewFaq').disabled=matched.kind!=='answer'||!!preview;
 };

@@ -6,6 +6,7 @@ import {createCommandDispatcher} from './commands.mjs';
 import {captureCommand} from './recognition.mjs';
 import {speakFeedback} from './feedback.mjs';
 import {compileFaq} from './cohost-faq.mjs';
+import {compilePronunciation,defaultPronunciation,parseCustomDictionary,readPronunciation,pronunciationKey,spokenComment} from './pronunciation.mjs';
 import {compileAnnouncements} from './cohost-announcements.mjs';
 import {maybeSpeakAnnouncement} from './cohost-idle.mjs';
 import {createCohostJournal} from './cohost-journal.mjs';
@@ -21,6 +22,25 @@ let ready=false,adding=false,run=null,refreshVersion=0,audioTest=null,lastAudioP
 let historyVersion=0,historyBefore=null,historyBusy=false,commandBusy=false,mic=null,feedback=null,lastCommandResponse='',lastResponseLanguage='en-US';
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const micSupported=window.isSecureContext&&typeof Recognition==='function'&&typeof Recognition.available==='function'&&!!locks;
+let pronunciationConfig=defaultPronunciation(),pronunciation=compilePronunciation(pronunciationConfig);
+function loadPronunciation(){
+ try{pronunciationConfig=readPronunciation(localStorage);pronunciation=compilePronunciation(pronunciationConfig);$('pronunciationStatus').textContent='Dictionary ready. Original comments are unchanged.';}
+ catch{pronunciationConfig={...defaultPronunciation(),enabled:false};pronunciation=compilePronunciation(pronunciationConfig);$('pronunciationStatus').textContent='Saved dictionary unavailable; reading literal text. Save settings to reset.';}
+ $('pronunciationEnabled').checked=pronunciationConfig.enabled;
+ $('pronunciationCustom').value=pronunciationConfig.custom.map(x=>x.short+' = '+x.full).join('\n');
+}
+function draftPronunciation(){return {version:1,enabled:$('pronunciationEnabled').checked,custom:parseCustomDictionary($('pronunciationCustom').value)};}
+$('pronunciationSave').onclick=()=>{
+ if(run)return;
+ try{const config=draftPronunciation(),compiled=compilePronunciation(config);localStorage.setItem(pronunciationKey,JSON.stringify(config));pronunciationConfig=config;pronunciation=compiled;$('pronunciationStatus').textContent='Dictionary saved on this device.';}
+ catch{$('pronunciationStatus').textContent='Dictionary not saved. Use one lowercase shortform = full phrase per line.';}
+};
+$('pronunciationPreview').onclick=()=>{
+ try{$('pronunciationResult').textContent=compilePronunciation(draftPronunciation()).expand($('pronunciationSample').value);}
+ catch{$('pronunciationResult').textContent='Check the dictionary entries first.';}
+};
+loadPronunciation();
+window.addEventListener('storage',e=>{if(e.key===pronunciationKey&&!run)loadPronunciation();});
 const diagnosticLog=[];
 let latestCounts=null,lastSpeechError=null;
 function record(kind,detail=''){
@@ -78,7 +98,7 @@ function loadVoices(){
 }
 function controls(){
  syncView();
- for(const id of ['add','addEnglish','addMalay'])$(id).disabled=!ready||adding||session!== 'demo';
+ for(const id of ['add','addEnglish','addMalay','addShortform'])$(id).disabled=!ready||adding||session!== 'demo';
  $('queueMode').disabled=!ready||adding||streamBusy||!!run||!!collection||!!mic||!!feedback||!!audioTest;
  for(const id of ['receiveNext','simulateGap','replayGap'])$(id).disabled=!ready||streamBusy||!!collection||session!==streamSession||!locks;
  $('collectionLimit').disabled=!!collection||session!==streamSession;
@@ -88,6 +108,9 @@ function controls(){
  $('start').disabled=!ready||!locks||!synth||!!run||adding||streamBusy||!!mic||!!feedback||!!audioTest;
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
+ $('pronunciationEnabled').disabled=!!run;
+ $('pronunciationCustom').disabled=!!run;
+ $('pronunciationSave').disabled=!!run;
  $('cohostAuto').disabled=!!run;
  $('cohostReminders').disabled=!!run;
  $('audioTestStart').disabled=!ready||!locks||!synth||!!run||!!mic||!!feedback||!!audioTest||commandBusy;
@@ -183,7 +206,7 @@ async function speak(row,{signal}){
   const voice=voices.find(v=>v.voiceURI===selected)||voices.find(v=>v.lang.toLowerCase().startsWith(row.lang.split('-')[0]));
   if(!voice){lastSpeechError='missing-local-language';record('speech-error',lastSpeechError);reject(new Error('No local voice matches '+row.lang));status('No matching local voice for '+row.lang+'. Choose a local voice and retry.');return;}
   if(signal.aborted){reject(new Error('Paused'));return;}
-  const u=new SpeechSynthesisUtterance(row.text);
+  const u=new SpeechSynthesisUtterance(spokenComment(row,pronunciation));
   u.voice=voice;u.lang=voice.lang;
   const base=Number($('rate').value),n=backlog?backlog.pending+backlog.speaking:0;
   const factor=n<=5?1:n<=15?1.25:n<=30?1.5:1.8;
@@ -308,8 +331,8 @@ $('collectStart').onclick=async()=>{
 async function addSamples(samples){
  if(adding||!ready)return;adding=true;controls();let stored=0;
  try{
-  for(const [text,lang] of samples){
-   await ledger.receive({sessionId:session,eventId:crypto.randomUUID(),text,lang});stored++;
+  for(const [text,lang,commentOffset] of samples){
+   await ledger.receive({sessionId:session,eventId:crypto.randomUUID(),text,lang,...(commentOffset===undefined?{}:{commentOffset})});stored++;
   }
   status(stored+' sample interactions stored.');
  }catch(e){status('Storage failed after '+stored+' saved samples. Remaining samples were not saved. '+(e.name||'Error'));}
@@ -317,6 +340,7 @@ async function addSamples(samples){
 }
 $('add').onclick=()=>addSamples([['Aina says hello.','en-US'],['Mira menghantar lima bunga ros.','ms-MY'],['Farah started following.','en-US'],['Amir bertanya, buku apa itu?','ms-MY'],['Aina says hello.','en-US'],['Thank you for following, Lee.','en-US']]);
 $('addEnglish').onclick=()=>addSamples([['Hello, thank you for joining.','en-US']]);
+$('addShortform').onclick=()=>addSamples([['Aina: yg ni brp harga?','ms-MY',6]]);
 $('addMalay').onclick=()=>addSamples([['Selamat datang, terima kasih sebab singgah.','ms-MY']]);
 $('refresh').onclick=()=>{void refresh();void refreshStream();};
 // Poll the durable queue while empty, including commits from another tab.
@@ -335,9 +359,11 @@ $('cohostAuto').checked=false;$('cohostReminders').checked=false;
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth||streamBusy||mic||feedback||audioTest)return;
  let journal=null,approved=null,reminders=null,savedSetup=null;
+ let savedDictionary=null;
+ try{savedDictionary=localStorage.getItem(pronunciationKey);}catch{}
  const optionalEnabled=$('cohostAuto').checked,remindersEnabled=$('cohostReminders').checked&&$('continuous').checked;
  const coStatus=text=>{if($('cohostStatus').textContent!==text)$('cohostStatus').textContent=text;};
- const stillApproved=()=>localStorage.getItem('nooir-cohost-setup-v1')===savedSetup;
+ const stillApproved=()=>localStorage.getItem('nooir-cohost-setup-v1')===savedSetup&&localStorage.getItem(pronunciationKey)===savedDictionary;
  const optionalSpeech=async(answer,{signal,visibleOnly=false})=>{
   const controller=new AbortController();
   const abort=()=>controller.abort();
@@ -397,7 +423,7 @@ $('start').onclick=async()=>{
     try{
      savedSetup=localStorage.getItem('nooir-cohost-setup-v1');const setup=JSON.parse(savedSetup||'null');
      if(setup?.version!==1||!Array.isArray(setup.faqs)||savedSetup.length>262144||setup.faqs.some(f=>typeof f?.answer!=='string'||f.answer.length>600))throw Error('Missing or invalid setup');
-     if(optionalEnabled)approved=compileFaq(setup.faqs);
+     if(optionalEnabled)approved=compileFaq(setup.faqs,{expand:pronunciation.expand});
      if(remindersEnabled&&setup.announcements?.enabled===true)reminders=compileAnnouncements(setup.announcements);
      journal=createCohostJournal('nooir-integrated-cohost-v1');await journal.db.open();await journal.recover(session);
      if(reminders)await journal.startSchedule(session,Date.now());
