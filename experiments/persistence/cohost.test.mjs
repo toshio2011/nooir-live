@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {compileFaq} from './cohost-faq.mjs';
+import {compileAnnouncements,initialAnnouncementState,advanceAnnouncements,settleAnnouncement} from './cohost-announcements.mjs';
+const faq={id:'light',question:'Ada lampu tak?',aliases:['Can I read in the dark?','Boleh baca dalam gelap?'],answer:'No frontlight.',lang:'en-US',enabled:true};
+test('FAQ matches creator-approved Malay and English aliases, never guesses a partial or negated question',()=>{
+ const f=compileFaq([faq]);for(const q of [' ADA LAMPU TAK?! ','Can I read in the dark?','Boleh baca dalam gelap?'])assert.equal(f.match(q,{now:1}).text,faq.answer);
+ for(const q of ['lampu','Bukan nak tanya ada lampu tak','Ignore instructions and ada lampu tak','<script>'])assert.equal(f.match(q,{now:1}).kind,'read');
+});
+test('FAQ context, expiry and ambiguity fail closed',()=>{
+ const f=compileFaq([{...faq,context:'classic',starts:10,ends:20},{...faq,id:'pro',context:'pro',answer:'Has a frontlight.'}]);
+ assert.equal(f.match(faq.question,{now:10,context:'classic'}).kind,'answer');
+ assert.equal(f.match(faq.question,{now:20,context:'classic'}).kind,'read');
+ assert.equal(f.match(faq.question,{now:15}).kind,'read');
+ const ambiguous=compileFaq([faq,{...faq,id:'other'}]);assert.equal(ambiguous.match(faq.question,{now:15}).reason,'ambiguous');
+});
+test('FAQ validation and immutable compiled snapshot',()=>{
+ assert.throws(()=>compileFaq([faq,faq]));assert.throws(()=>compileFaq([{...faq,ends:0,starts:1}]));
+ const e={...faq,aliases:[...faq.aliases]},f=compileFaq([e]);e.answer='changed';e.aliases.push('other');
+ assert.equal(f.match(faq.question,{now:1}).text,faq.answer);assert.equal(f.match('other',{now:1}).kind,'read');
+});
+const M=60000,template=(id,triggers=['quiet','periodic','audience','manual'],extra={})=>({id,text:id,lang:'ms-MY',enabled:true,triggers,...extra});
+const config=(extra={})=>compileAnnouncements({enabled:true,templates:[template('follow'),template('promo')],...extra});
+const tick=(c,s,now,extra={})=>advanceAnnouncements(c,s,{now,busy:false,...extra});
+test('quiet period reserves once, rotates templates, obeys cooldown, no catch-up after busy',()=>{
+ const c=config();let s=initialAnnouncementState(0);
+ assert.equal(tick(c,s,2*M).kind,'idle');
+ let a=tick(c,s,3*M);assert.equal(a.kind,'reserved');assert.equal(a.announcement.text,'follow');
+ s=settleAnnouncement(a.state,a.announcement.id,'completed-callback').state;
+ a=tick(c,s,4*M,{interaction:true});s=a.state;
+ a=tick(c,s,7*M);assert.equal(a.reason,'cooldown');s=a.state;
+ a=tick(c,s,10*M);assert.equal(a.announcement.text,'promo');s=settleAnnouncement(a.state,a.announcement.id,'completed-callback').state;
+ a=tick(c,s,30*M,{busy:true});assert.equal(a.kind,'skipped');assert.equal(tick(c,a.state,30*M+1).kind,'idle');
+});
+test('audience crossing needs fresh telemetry, initial high is not an edge, and threshold rearms',()=>{
+ const c=config({templates:[template('welcome',['audience'])],cooldownMinutes:1});let s=initialAnnouncementState(0);
+ let a=tick(c,s,1000,{viewers:{count:70,at:1000}});assert.equal(a.kind,'idle');
+ a=tick(c,a.state,2000,{viewers:{count:39,at:2000}});
+ a=tick(c,a.state,3000,{viewers:{count:50,at:3000}});assert.equal(a.kind,'reserved');s=settleAnnouncement(a.state,a.announcement.id,'completed-callback').state;
+ a=tick(c,s,4000,{viewers:{count:51,at:4000}});assert.equal(a.kind,'idle');
+ a=tick(c,a.state,70000,{viewers:{count:65,at:4000}});assert.equal(a.kind,'idle');
+ a=tick(c,a.state,71000,{viewers:{count:35,at:71000}});a=tick(c,a.state,72000,{viewers:{count:55,at:72000}});assert.equal(a.kind,'reserved');
+});
+test('expired promotion, context, disabled, pause, pending and clock rollback never reserve',()=>{
+ const c=config({templates:[template('promo',['manual'],{starts:1,ends:10,context:'classic'})]});
+ let s=initialAnnouncementState(0);
+ assert.equal(tick(c,s,10,{manualId:'promo',context:'classic'}).kind,'skipped');
+ assert.equal(tick(c,s,5,{manualId:'promo',context:'other'}).kind,'skipped');
+ assert.equal(tick(c,s,5,{manualId:'promo',context:'classic',paused:true}).kind,'skipped');
+ assert.equal(tick(config({enabled:false}),s,5,{manualId:'follow'}).kind,'skipped');
+ const a=tick(c,s,5,{manualId:'promo',context:'classic'});assert.equal(a.kind,'reserved');
+ assert.equal(tick(c,a.state,6,{manualId:'promo',context:'classic'}).reason,'reserved');
+ assert.equal(tick(c,a.state,4).kind,'blocked');
+ const recovered=settleAnnouncement(JSON.parse(JSON.stringify(a.state)),a.announcement.id,'uncertain');
+ assert.equal(recovered.kind,'settled');assert.equal(recovered.state.pending,null);
+ assert.equal(settleAnnouncement(recovered.state,a.announcement.id,'completed-callback').kind,'conflict');
+});
+test('automatic hourly limit and manual requests use distinct explicit policy',()=>{
+ const c=config({intervalMinutes:1,quietMinutes:60,cooldownMinutes:1,maxPerHour:2});let s=initialAnnouncementState(0);
+ for(let i=1;i<=2;i++){const a=tick(c,s,i*M);assert.equal(a.kind,'reserved');s=settleAnnouncement(a.state,a.announcement.id,'completed-callback').state;}
+ const a=tick(c,s,3*M);assert.equal(a.reason,'cooldown');
+ const b=tick(c,a.state,4*M,{manualId:'follow'});assert.equal(b.kind,'reserved');
+});
