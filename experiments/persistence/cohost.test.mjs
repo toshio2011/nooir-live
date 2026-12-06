@@ -6,6 +6,7 @@ import {prepareDelivery,receiveDelivery} from './delivery.mjs';
 import {planCohostSpeech} from './cohost-speech-plan.mjs';
 import {createCohostJournal} from './cohost-journal.mjs';
 import {speakApprovedAnswer} from './cohost-answer.mjs';
+import {maybeSpeakAnnouncement} from './cohost-idle.mjs';
 import {createPlayback} from './playback.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -125,4 +126,34 @@ test('automatic FAQ speech runs after original completion, failure does not requ
  assert.deepEqual(spoken,['Aina: Ada lampu tak?','No frontlight.','Aina: Ada lampu tak?']);
  assert.deepEqual(outcomes,['failed','skipped-cooldown']);
  assert.deepEqual(await ledger.counts(session),{pending:0,speaking:0,announced:2,total:2});
+});
+
+test('durable reminder reservations recover as uncertain, restart timers and retain cooldown',async t=>{
+ const name='schedule-'+randomUUID(),session='demo';let j=createCohostJournal(name);
+ t.after(async()=>{j.db.close();await j.db.delete();});
+ const c=config();await j.startSchedule(session,0);
+ const a=await j.tickSchedule(session,c,{now:3*M,busy:false});assert.equal(a.kind,'reserved');
+ j.db.close();j=createCohostJournal(name);
+ const restarted=await j.startSchedule(session,4*M);
+ assert.equal(restarted.pending,null);assert.equal(restarted.counter,1);
+ assert.equal((await j.db.table('announcements').get([session,1])).state,'uncertain');
+ assert.equal((await j.tickSchedule(session,c,{now:7*M,busy:false})).reason,'cooldown');
+ assert.equal((await j.tickSchedule(session,c,{now:8*M,busy:false})).kind,'idle');
+ const b=await j.tickSchedule(session,c,{now:14*M,busy:false});assert.equal(b.kind,'reserved');assert.equal(b.announcement.id,2);
+ assert.equal(b.announcement.templateId,'promo');assert.equal(await j.settleScheduled(session,2,'completed-callback'),true);
+});
+test('idle reminder yields to essential queue and never changes audience accounting',async t=>{
+ const ledger=createLedger('idle-ledger-'+randomUUID()),journal=createCohostJournal('idle-journal-'+randomUUID()),sessionId='demo';
+ t.after(async()=>{await ledger.db.delete();await journal.db.delete();});
+ const config=compileAnnouncements({enabled:true,templates:[template('follow',['quiet','periodic'])],intervalMinutes:10});
+ const spoken=[],signal=new AbortController().signal;
+ await journal.startSchedule(sessionId,0);
+ await ledger.receive({sessionId,eventId:'c1',text:'Audience comment'});
+ const run=(at,visible=()=>true)=>maybeSpeakAnnouncement({sessionId,config,journal,ledger,signal,now:()=>at,visible,speak:async a=>spoken.push(a.text)});
+ assert.equal((await run(3*M)).reason,'busy');assert.deepEqual(spoken,[]);
+ const row=await ledger.claimNext(sessionId);await ledger.settle(sessionId,row.seq,row.attempt,'announced');
+ await journal.tickSchedule(sessionId,config,{now:4*M,interaction:true,busy:true});
+ assert.equal((await run(7*M,()=>false)).reason,'paused');
+ assert.equal((await run(10*M)).kind,'completed-callback');assert.deepEqual(spoken,['follow']);
+ assert.deepEqual(await ledger.counts(sessionId),{pending:0,speaking:0,announced:1,total:1});
 });

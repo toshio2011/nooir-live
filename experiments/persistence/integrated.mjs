@@ -6,6 +6,8 @@ import {createCommandDispatcher} from './commands.mjs';
 import {captureCommand} from './recognition.mjs';
 import {speakFeedback} from './feedback.mjs';
 import {compileFaq} from './cohost-faq.mjs';
+import {compileAnnouncements} from './cohost-announcements.mjs';
+import {maybeSpeakAnnouncement} from './cohost-idle.mjs';
 import {createCohostJournal} from './cohost-journal.mjs';
 import {speakApprovedAnswer} from './cohost-answer.mjs';
 const $=id=>document.getElementById(id);
@@ -86,6 +88,7 @@ function controls(){
  $('pause').disabled=!run||run.paused;
  $('continuous').disabled=!!run;
  $('cohostAuto').disabled=!!run;
+ $('cohostReminders').disabled=!!run;
  $('commandSubmit').disabled=!ready||commandBusy||!!mic||!!feedback;
  $('responseLanguage').disabled=commandBusy||!!mic||!!feedback;
  $('feedbackRead').disabled=!ready||!synth||!locks||!!run||!!mic||!!feedback||commandBusy||!lastCommandResponse;
@@ -324,24 +327,46 @@ function waitForWork(signal){
   signal.addEventListener('abort',done,{once:true});
  });
 }
-$('cohostAuto').checked=false;
+$('cohostAuto').checked=false;$('cohostReminders').checked=false;
 $('start').onclick=async()=>{
  if(run||!ready||!locks||!synth||streamBusy||mic||feedback)return;
- let journal=null,approved=null,savedSetup=null;
- const optionalEnabled=$('cohostAuto').checked;
- const coStatus=text=>{$('cohostStatus').textContent=text;};
- coStatus(optionalEnabled?'Preparing approved FAQ replies…':'Reader only.');
- player=createPlayback({ledger,session,speak,afterCompleted:optionalEnabled?async(row,{signal})=>{
-  if(!approved||!journal)return;
+ let journal=null,approved=null,reminders=null,savedSetup=null;
+ const optionalEnabled=$('cohostAuto').checked,remindersEnabled=$('cohostReminders').checked&&$('continuous').checked;
+ const coStatus=text=>{if($('cohostStatus').textContent!==text)$('cohostStatus').textContent=text;};
+ const stillApproved=()=>localStorage.getItem('nooir-cohost-setup-v1')===savedSetup;
+ const optionalSpeech=async(answer,{signal})=>{
+  const result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:answer.text,language:answer.lang,signal,rate:Number($('rate').value),volume:Number($('volume').value),timeoutMs:60000});
+  if(result!=='completed-callback')throw Error(result);
+ };
+ const disableOptional=message=>{approved=null;reminders=null;coStatus(message);};
+ const checkSetup=()=>{if(!stillApproved()){disableOptional('Co-host setup changed. Restart listening to review it.');return false;}return true;};
+ coStatus(optionalEnabled||remindersEnabled?'Preparing approved Co-host settings…':$('cohostReminders').checked?'Reminders require continuous listening. Reader only.':'Reader only.');
+ player=createPlayback({ledger,session,speak,
+ afterCompleted:optionalEnabled||remindersEnabled?async(row,{signal})=>{
+  if(!journal||!approved&&!reminders)return;
   try{
-   if(localStorage.getItem('nooir-cohost-setup-v1')!==savedSetup){approved=null;coStatus('FAQ setup changed. Restart listening to review it.');return;}
-   const outcome=await speakApprovedAnswer(row,{faq:approved,journal,ledger,signal,speak:async(answer,{signal})=>{
-    const result=await speakFeedback({synth,Utterance:window.SpeechSynthesisUtterance,text:answer.text,language:answer.lang,signal,rate:Number($('rate').value),volume:Number($('volume').value),timeoutMs:60000});
-    if(result!=='completed-callback')throw Error(result);
-   }});
-   if(outcome.kind!=='read')coStatus('Optional FAQ reply: '+outcome.kind+'.');
-  }catch{approved=null;coStatus('Optional replies stopped: storage or setup error. Reader continues.');}
- }:null,waitForWork:$('continuous').checked?waitForWork:null,onStatus:({state})=>{
+   if(!checkSetup())return;
+   // A completed audience interaction restarts the quiet timer. Busy ticks
+   // consume due optional reminders rather than accumulating stale speech.
+   if(reminders)await journal.tickSchedule(session,reminders,{now:Date.now(),interaction:true,busy:true});
+   if(approved){
+    const outcome=await speakApprovedAnswer(row,{faq:approved,journal,ledger,signal,speak:optionalSpeech});
+    if(outcome.kind!=='read')coStatus('Optional FAQ reply: '+outcome.kind+'.');
+   }
+  }catch{disableOptional('Optional speech stopped: storage or setup error. Reader continues.');}
+ }:null,
+ waitForWork:$('continuous').checked?async signal=>{
+  if(reminders&&journal&&!signal.aborted){
+   try{
+    if(checkSetup()){
+     const result=await maybeSpeakAnnouncement({sessionId:session,config:reminders,journal,ledger,speak:optionalSpeech,signal,visible:()=>!document.hidden,stillApproved});
+     if(result.kind==='blocked'){reminders=null;coStatus('Optional reminders stopped: clock or state error.');}
+     else if(result.kind!=='idle')coStatus('Optional reminder: '+(result.reason||result.kind)+'.');
+    }
+   }catch{disableOptional('Optional speech stopped: storage or setup error. Reader continues.');}
+  }
+  await waitForWork(signal);
+ }:null,onStatus:({state})=>{
   if(state==='waiting')status('Listening. Waiting for new interactions.');
   if(state==='listening')status('Listening.');
   void refresh();
@@ -352,13 +377,16 @@ $('start').onclick=async()=>{
    if(!lock){status('Another tab is listening. Pause that tab before starting here.');return;}
    if(token.paused){status('Paused.');return;}
    const recovered=await ledger.recover(session);
-   if(optionalEnabled){
+   if(optionalEnabled||remindersEnabled){
     try{
      savedSetup=localStorage.getItem('nooir-cohost-setup-v1');const setup=JSON.parse(savedSetup||'null');
      if(setup?.version!==1||!Array.isArray(setup.faqs)||savedSetup.length>262144||setup.faqs.some(f=>typeof f?.answer!=='string'||f.answer.length>600))throw Error('Missing or invalid setup');
-     approved=compileFaq(setup.faqs);journal=createCohostJournal('nooir-integrated-cohost-v1');await journal.db.open();await journal.recover(session);
-     coStatus('Approved FAQ replies enabled for this listening run.');
-    }catch{approved=null;coStatus('FAQ setup unavailable. Reader continues.');}
+     if(optionalEnabled)approved=compileFaq(setup.faqs);
+     if(remindersEnabled&&setup.announcements?.enabled===true)reminders=compileAnnouncements(setup.announcements);
+     journal=createCohostJournal('nooir-integrated-cohost-v1');await journal.db.open();await journal.recover(session);
+     if(reminders)await journal.startSchedule(session,Date.now());
+     coStatus(approved||reminders?'Approved Co-host settings enabled for this listening run.':'No enabled optional rules. Reader continues.');
+    }catch{disableOptional('Co-host setup unavailable. Reader continues.');}
    }
    if(token.paused){status('Paused.');return;}
    status(recovered?'Recovered '+recovered+' unfinished interaction(s). Listening.':'Listening.');

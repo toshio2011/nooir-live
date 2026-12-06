@@ -25,9 +25,9 @@ const files=new Map([
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
 for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs','relay-poller.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
-for(const name of ['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
 for(const name of ['index.html','cohost-setup.mjs'])files.set('/experiments/cohost/'+name,'experiments/cohost/'+name);
-const pwaAssets=['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost/index.html','cohost/cohost-setup.mjs','feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
+const pwaAssets=['cohost-faq.mjs','cohost-announcements.mjs','cohost-speech-plan.mjs','cohost-journal.mjs','cohost-answer.mjs','cohost-idle.mjs','cohost/index.html','cohost/cohost-setup.mjs','feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
 let server,origin;
