@@ -25,6 +25,8 @@ const files=new Map([
  ['/experiments/persistence/node_modules/dexie/dist/dexie.mjs','experiments/persistence/node_modules/dexie/dist/dexie.mjs']
 ]);
 for(const name of ['normalize.mjs','delivery.mjs','replay.mjs','commands.mjs','recognition.mjs','feedback.mjs','fixture-client.mjs','relay-poller.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['cohost-faq.mjs','cohost-announcements.mjs'])files.set('/experiments/persistence/'+name,'experiments/persistence/'+name);
+for(const name of ['index.html','cohost-setup.mjs'])files.set('/experiments/cohost/'+name,'experiments/cohost/'+name);
 const pwaAssets=['feedback.mjs','recognition.mjs','commands.mjs','normalize.mjs','delivery.mjs','replay.mjs','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','integrated.mjs','ledger.mjs','playback.mjs','pwa.mjs','sw.js','vendor/dexie.mjs','DEXIE-LICENSE.txt','DEXIE-NOTICE.txt'];
 for(const asset of pwaAssets)files.set('/demo/'+asset,'experiments/pwa/dist/'+asset);
 files.set('/demo/','experiments/pwa/dist/index.html');
@@ -770,4 +772,32 @@ test('Chromium: durable local relay restart preserves browser session, unacknowl
  await expected(page,'#connection',/stored through 3/);
  await expected(page,'#counts',/Pending: 3; Speaking: 0; Completed: 0/);
  await page.getByRole('button',{name:'Disconnect relay'}).click();await expected(page,'#connection',/Disconnected/);
+});
+
+test('Chromium: local Co-host setup saves, matches, previews, reloads and rejects invalid import',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844}});await mockVoices(context);
+ const page=await context.newPage();await page.goto(origin+'/experiments/cohost/index.html');
+ await expected(page,'#status',/Ready/);
+ await page.getByRole('button',{name:'Fill example'}).first().click();
+ await page.getByLabel('Approved spoken answer').fill('Contoh jawapan yang diluluskan.');
+ await page.getByRole('button',{name:'Save FAQ'}).click();await expected(page,'#status',/Saved/);
+ await page.getByLabel('Try a viewer question').fill('Boleh baca dalam gelap?');
+ await page.getByRole('button',{name:'Find approved answer'}).click();await expected(page,'#matchResult',/Contoh jawapan/);
+ await page.getByRole('button',{name:'Speak matched answer'}).click();await waitSpeech(page,1);
+ assert.equal(await page.evaluate(()=>window.__testSpeech[0].text),'Contoh jawapan yang diluluskan.');
+ await page.evaluate(()=>window.__testSpeech[0].onend());await expected(page,'#speechStatus',/completed callback/);
+ await page.getByLabel('Try a viewer question').fill('Unrelated question');await page.getByRole('button',{name:'Find approved answer'}).click();await expected(page,'#matchResult',/No unique/);
+ assert.equal(await page.getByRole('button',{name:'Speak matched answer'}).isDisabled(),true);
+ await page.getByRole('button',{name:'Fill example'}).last().click();await page.getByRole('button',{name:'Save message'}).click();
+ await page.getByLabel('Enable automatic announcement rules').check();await page.getByRole('button',{name:'Save announcement rules'}).click();
+ await page.reload();await expected(page,'#status',/Ready/);
+ assert.equal(await page.locator('#faqSelect option').count(),2);assert.equal(await page.locator('#announcementSelect option').count(),2);assert.equal(await page.locator('#enabled').isChecked(),true);
+ assert.equal(await page.evaluate(()=>window.__testSpeech.length),0);
+ await page.getByLabel('FAQ and announcement configuration (JSON)').fill('{"version":9}');await page.getByRole('button',{name:'Replace from configuration'}).click();await expected(page,'#status',/Invalid configuration/);
+ assert.equal(await page.locator('#faqSelect option').count(),2);
+ await page.addScriptTag({path:require.resolve('axe-core')});
+ const result=await page.evaluate(()=>window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
+ assert.deepEqual(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
