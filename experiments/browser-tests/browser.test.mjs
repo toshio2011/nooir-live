@@ -806,7 +806,8 @@ test('Chromium: packaged Co-host FAQ answers are opt-in, preserve original recei
  const browser=await chromium.launch();t.after(()=>browser.close());
  const context=await browser.newContext();await mockVoices(context);
  const page=await context.newPage();await page.goto(origin+'/demo/index.html');await expected(page,'#status',/Ready/);
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+ await expected(page,'#offline',/Offline shell cached/);
+ await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await showPanel(page,'Settings');
  assert.equal(await page.getByLabel('Speak approved FAQ answers automatically').isChecked(),false);
  await page.getByRole('link',{name:'Set up FAQs and announcements'}).click();await expected(page,'#status',/Ready/);
