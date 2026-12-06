@@ -32,11 +32,19 @@ export function normalizeEvent(raw){
  }
  return {kind:'announcement',deliveryId,event:{sessionId,eventId,text,lang}};
 }
+// Additive metadata kept OUTSIDE the legacy canonical delivery fingerprint.
+ // The rendered comment already contains the original question; store its
+ // UTF-16 boundary rather than another copy. Never infer a boundary for old rows.
+export function commentMetadata(raw,normalized){
+ if(normalized.kind!=='announcement'||raw.type!=='comment')return {};
+ const commentOffset=raw.actor.length+2;
+ return {commentOffset};
+}
 // Storage failure is surfaced to caller. Only a successful ledger commit
 // permits an accepted result; never acknowledge a network delivery here.
 export async function ingestEvent(ledger,raw){
  const normalized=normalizeEvent(raw);
  if(normalized.kind!=='announcement')return normalized;
- const stored=await ledger.receive(normalized.event);
+ const stored=await ledger.receive({...normalized.event,...commentMetadata(raw,normalized)});
  return {...normalized,kind:stored.duplicate?'duplicate':'stored',seq:stored.seq};
 }

@@ -22,7 +22,12 @@ export function createLedger(name) {
     if (!input || typeof input.sessionId !== 'string' || !input.sessionId ||
         typeof input.eventId !== 'string' || !input.eventId ||
         typeof input.text !== 'string' || !input.text) throw new TypeError('Missing event identity or text');
-    return {sessionId:input.sessionId,eventId:input.eventId,text:input.text,lang:input.lang==='ms-MY'?'ms-MY':'en-US',state:'pending',attempt:0};
+    const row={sessionId:input.sessionId,eventId:input.eventId,text:input.text,lang:input.lang==='ms-MY'?'ms-MY':'en-US',state:'pending',attempt:0};
+    if(input.commentOffset!==undefined){
+      if(!Number.isSafeInteger(input.commentOffset)||input.commentOffset<3||input.commentOffset>=input.text.length||input.text.slice(input.commentOffset-2,input.commentOffset)!==': ')throw new TypeError('Invalid comment boundary');
+      row.commentOffset=input.commentOffset;
+    }
+    return row;
   };
   async function receive(input) {
     const row=validate(input);

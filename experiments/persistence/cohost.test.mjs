@@ -1,3 +1,9 @@
+import 'fake-indexeddb/auto';
+import {randomUUID,createHash} from 'node:crypto';
+import {createLedger} from './ledger.mjs';
+import {normalizeEvent} from './normalize.mjs';
+import {prepareDelivery,receiveDelivery} from './delivery.mjs';
+import {planCohostSpeech} from './cohost-speech-plan.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {compileFaq} from './cohost-faq.mjs';
@@ -60,4 +66,31 @@ test('automatic hourly limit and manual requests use distinct explicit policy',(
  for(let i=1;i<=2;i++){const a=tick(c,s,i*M);assert.equal(a.kind,'reserved');s=settleAnnouncement(a.state,a.announcement.id,'completed-callback').state;}
  const a=tick(c,s,3*M);assert.equal(a.reason,'cooldown');
  const b=tick(c,a.state,4*M,{manualId:'follow'});assert.equal(b.kind,'reserved');
+});
+
+test('new comment boundary is preserved without altering old delivery fingerprint or duplicating text',async t=>{
+ const ledger=createLedger('cohost-boundary-'+randomUUID());t.after(async()=>{ledger.db.close();await ledger.db.delete();});
+ const raw={platform:'simulator',sessionId:'cohost',deliveryId:'c1',type:'comment',actor:'Viewer: 🐱',text:'Ada lampu tak?',lang:'ms-MY'};
+ const prepared=await prepareDelivery(raw);
+ const legacyDigest=createHash('sha256').update(JSON.stringify({normalized:normalizeEvent(raw),streak:null})).digest('hex');
+ assert.equal(prepared.digest,legacyDigest);
+ const receipt=await receiveDelivery(ledger,raw);
+ const session=JSON.stringify(['simulator','cohost']),row=await ledger.claimNext(session);
+ assert.equal(row.seq,receipt.seq);assert.equal(row.text.slice(row.commentOffset),raw.text);
+ assert.deepEqual(planCohostSpeech(row,{faq:compileFaq([faq]),mode:'automatic',now:1}),{kind:'answer',faqId:'light',utterances:[{text:row.text,lang:'ms-MY'},{text:faq.answer,lang:'en-US'}]});
+ assert.equal((await receiveDelivery(ledger,raw)).kind,'replayed-delivery');
+ assert.equal((await ledger.counts(session)).total,1);
+});
+test('legacy rows and gifts cannot become FAQ replies from their rendered text',async t=>{
+ const ledger=createLedger('cohost-legacy-'+randomUUID());t.after(async()=>{ledger.db.close();await ledger.db.delete();});
+ const session=JSON.stringify(['simulator','cohost']);
+ await ledger.receive({sessionId:session,eventId:'old',text:'Viewer: Ada lampu tak?',lang:'ms-MY'});
+ await receiveDelivery(ledger,{platform:'simulator',sessionId:'cohost',deliveryId:'g1',type:'gift',actor:'Ada lampu tak?',giftName:'ros',quantity:1,lang:'ms-MY'});
+ const f=compileFaq([faq]);
+ for(let i=0;i<2;i++){const row=await ledger.claimNext(session);assert.equal(row.commentOffset,undefined);assert.equal(planCohostSpeech(row,{faq:f,mode:'automatic',now:1}).reason,'not-typed-comment');await ledger.settle(session,row.seq,row.attempt,'announced');}
+});
+test('speech plan retains original question in reader mode and unmatched automatic mode',()=>{
+ const row={text:'Aina: Apa khabar?',lang:'ms-MY',commentOffset:6};
+ const f=compileFaq([faq]);
+ for(const mode of ['reader','automatic'])assert.deepEqual(planCohostSpeech(row,{faq:f,mode,now:1}).utterances,[{text:row.text,lang:row.lang}]);
 });

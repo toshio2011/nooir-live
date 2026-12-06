@@ -1,4 +1,4 @@
-import {normalizeEvent} from './normalize.mjs';
+import {normalizeEvent,commentMetadata} from './normalize.mjs';
 
 // Experimental synthetic ingress. No network ACK or upstream gap guarantee.
 // Hash canonical dispositions outside IndexedDB transaction; no raw comment text
@@ -17,7 +17,7 @@ export async function prepareDelivery(raw){
    {streakId:raw.streakId,quantity:raw.quantity,state:raw.streakState,actor:raw.actor,giftName:raw.giftName}:null;
  const digest=await fingerprint({normalized:n,streak});
  const identity=streak?await fingerprint([streak.actor,streak.giftName]):null;
- return {n,sessionId,deliveryId,streak,digest,identity};
+ return {n,sessionId,deliveryId,streak,digest,identity,metadata:commentMetadata(raw,n)};
 }
 export async function receiveDelivery(ledger,raw){
  return commitDelivery(ledger,await prepareDelivery(raw));
@@ -25,7 +25,7 @@ export async function receiveDelivery(ledger,raw){
 // Prepared data must come from prepareDelivery; internal transaction helper.
 export async function commitDelivery(ledger,prepared){
  if(prepared.invalid)return prepared.invalid;
- const {n,sessionId,deliveryId,streak,digest,identity}=prepared;
+ const {n,sessionId,deliveryId,streak,digest,identity,metadata}=prepared;
  const deliveries=ledger.db.table('deliveries'),streaks=ledger.db.table('streaks'),events=ledger.db.table('events');
  return ledger.db.transaction('rw',deliveries,streaks,events,async()=>{
   const key=[sessionId,deliveryId];
@@ -57,7 +57,7 @@ export async function commitDelivery(ledger,prepared){
     await streaks.put({sessionId,streakId:streak.streakId,identity,state:'final',quantity:streak.quantity,seq});
    }
   }else if(kind==='announcement'){
-   const stored=await ledger.receive(n.event);
+   const stored=await ledger.receive({...n.event,...metadata});
    seq=stored.seq;kind=stored.duplicate?'duplicate':'stored';
   }
   await deliveries.add({sessionId,deliveryId,digest,kind,reason,seq,conflicts:0});
