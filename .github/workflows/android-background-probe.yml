@@ -1,11 +1,6 @@
 name: Android background audio probe
 on:
-  push:
-    branches: ['phase-0/**']
-    paths: ['experiments/android-background/**', '.github/workflows/android-background-probe.yml']
-  pull_request:
-    branches: [main]
-    paths: ['experiments/android-background/**', '.github/workflows/android-background-probe.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
