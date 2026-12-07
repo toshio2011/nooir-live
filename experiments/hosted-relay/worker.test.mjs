@@ -153,3 +153,64 @@ test('workerd: authenticated consumer handshake returns stable synthetic epoch a
  await call(mf,b,'/revoke',{role:'producer',method:'POST'});
  assert.equal((await call(mf,b,'/session')).status,410);
 });
+
+
+// Target-runtime transport experiment only. No external provider, credentials,
+// platform endpoints, or production route; the upstream is a loopback fixture.
+test('workerd: outbound WebSocket loopback, explicit close and reconnect', {timeout:30000}, async t => {
+ const {WebSocketServer}=await import('ws'); // already in the reviewed test lockfile
+ const {once}=await import('node:events');
+ const upstream=new WebSocketServer({host:'127.0.0.1',port:0});
+ t.after(async()=>{for(const socket of upstream.clients)socket.terminate();await new Promise(resolve=>upstream.close(resolve));});
+ await once(upstream,'listening');
+ const address=upstream.address();
+ let connections=0;
+ upstream.on('connection',socket=>{
+  const connection=++connections;
+  socket.on('error',()=>{});
+  socket.once('message',data=>{
+   if(String(data)!=='fixture-start'){socket.close(1008,'unexpected fixture request');return;}
+   socket.send(JSON.stringify({id:'synthetic-'+connection,type:'comment',text:'fixture only'}));
+   socket.close(connection===1?1011:1000,connection===1?'fixture interruption':'fixture complete');
+  });
+ });
+ const mf=new Miniflare({
+  cf:false,modules:true,compatibilityDate:'2026-07-30',
+  bindings:{FIXTURE_URL:'http://127.0.0.1:'+address.port+'/fixture'},
+  script:`
+   async function receive(url){
+    const response=await fetch(url,{headers:{Upgrade:'websocket'}});
+    const socket=response.webSocket;
+    if(response.status!==101||!socket)throw new Error('upgrade rejected');
+    return new Promise((resolve,reject)=>{
+     const messages=[];
+     const timeout=setTimeout(()=>{try{socket.close(1000,'fixture timeout');}catch{}reject(new Error('fixture timeout'));},5000);
+     socket.addEventListener('message',event=>{
+      try{messages.push(JSON.parse(event.data));}catch(error){clearTimeout(timeout);try{socket.close(1003,'invalid fixture');}catch{}reject(error);}
+     });
+     socket.addEventListener('close',event=>{clearTimeout(timeout);resolve({messages,code:event.code});});
+     socket.addEventListener('error',()=>{clearTimeout(timeout);reject(new Error('fixture socket error'));});
+     socket.accept();
+     socket.send('fixture-start');
+    });
+   }
+   export default {async fetch(request,env){
+    // Fixed test binding: request input cannot select a destination.
+    const first=await receive(env.FIXTURE_URL);
+    if(first.code!==1011)return Response.json({first,error:'unexpected close'},{status:502});
+    const second=await receive(env.FIXTURE_URL);
+    return Response.json({first,second,gapPossible:true});
+   }};
+  `
+ });
+ t.after(()=>mf.dispose());
+ const response=await mf.dispatchFetch('http://relay.example.test/probe');
+ assert.equal(response.status,200);
+ const result=await response.json();
+ assert.deepEqual(result,{
+  first:{messages:[{id:'synthetic-1',type:'comment',text:'fixture only'}],code:1011},
+  second:{messages:[{id:'synthetic-2',type:'comment',text:'fixture only'}],code:1000},
+  gapPossible:true
+ });
+ assert.equal(connections,2);
+});
