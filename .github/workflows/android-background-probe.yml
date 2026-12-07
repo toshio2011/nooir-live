@@ -1,0 +1,27 @@
+name: Android background audio probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-background-probe
+  cancel-in-progress: true
+jobs:
+  build-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check pinned Android SDK components
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - run: bash experiments/android-background/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nooir-android-background-probe
+          path: experiments/android-background/dist/
+          if-no-files-found: error
+          retention-days: 7

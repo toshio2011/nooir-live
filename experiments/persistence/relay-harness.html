@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nooir Live — local connection test</title>
+<style>:root{color-scheme:light dark;font:100%/1.6 system-ui}body{max-width:38rem;margin:auto;padding:1rem}button{font:inherit;min-height:44px;margin:.25rem;padding:.55rem .8rem}fieldset{margin:1rem 0;border-radius:1rem}button:focus-visible{outline:3px solid #b08add;outline-offset:3px}p{overflow-wrap:anywhere}</style>
+<script type="importmap">{"imports":{"dexie":"./node_modules/dexie/dist/dexie.mjs"}}</script></head><body><main>
+<h1>Nooir Live · Local connection test</h1><p>Synthetic events only. No TikTok connection. This local developer test uses browser storage and a synthetic relay. <span id="relayStorage">Checking relay storage…</span></p>
+<p id="connection" role="status">Opening storage…</p><p id="counts">Opening queue…</p>
+<fieldset><legend>Connection</legend><button id="connect" disabled>Connect synthetic relay</button><button id="disconnect" disabled>Disconnect relay</button><button id="generate" disabled>Generate one interaction</button><p id="generation" role="status"></p></fieldset>
+<fieldset><legend>Listening</legend><button id="listen" disabled>Start listening</button><button id="pause" disabled>Pause listening</button><p id="speech" role="status">Listening stopped.</p><p>Local voice only. Missing language or interrupted speech retains the interaction. Connection and listening are independent.</p></fieldset>
+</main><script type="module" src="./relay-harness.mjs"></script></body></html>
